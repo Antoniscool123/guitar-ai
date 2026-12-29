@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -98,7 +99,7 @@ class ModelDownloadService : Service() {
                 }
                 val append = code == HttpURLConnection.HTTP_PARTIAL && resumeFrom > 0
                 connection.inputStream.use { input ->
-                    part.outputStream(append).use { out ->
+                    FileOutputStream(part, append).use { out ->
                         val buffer = ByteArray(64 * 1024)
                         var downloaded = resumeFrom
                         while (isActive) {

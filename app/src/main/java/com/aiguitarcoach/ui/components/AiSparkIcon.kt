@@ -60,7 +60,7 @@ fun AiSparkIcon(
     val scaleState: State<Float>? = transition?.animateFloat(
         initialValue = 1.0f,
         targetValue = 1.08f,
-        animation = infiniteRepeatable(
+        animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
@@ -70,7 +70,7 @@ fun AiSparkIcon(
     val rotationState: State<Float>? = transition?.animateFloat(
         initialValue = -5f,
         targetValue = 5f,
-        animation = infiniteRepeatable(
+        animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
@@ -80,7 +80,7 @@ fun AiSparkIcon(
     val glowAlphaState: State<Float>? = transition?.animateFloat(
         initialValue = 0.22f,
         targetValue = 0.48f,
-        animation = infiniteRepeatable(
+        animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
