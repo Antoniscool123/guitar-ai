@@ -11,6 +11,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <inttypes.h>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -45,7 +46,7 @@ int64_t AvailableRamBytes() {
     char line[256];
     int64_t availableKb = -1;
     while (std::fgets(line, sizeof(line), f)) {
-        if (std::sscanf(line, "MemAvailable: %lld kB", &availableKb) == 1) break;
+        if (std::sscanf(line, "MemAvailable: %" PRId64 " kB", &availableKb) == 1) break;
     }
     std::fclose(f);
     return availableKb > 0 ? availableKb * 1024 : -1;
@@ -63,8 +64,6 @@ int64_t FileSizeBytes(const char* path) {
 // Formater [system,user] med modellens egen chat-skabelon hvis mulig,
 // ellers en simpel, forudsigelig fallback.
 std::string ApplyChatTemplate(llama_model* model, const std::string& prompt) {
-    const llama_vocab* vocab = llama_model_get_vocab(model);
-    (void)vocab;
     // PromptBuilder leverer allerede "[system]\n...\n\n[user]\n..."-tekst.
     // Vi pakker den ind som én user-besked, så skabelonen styrer specialtokens.
     llama_chat_message messages[1];
@@ -92,7 +91,7 @@ void FreeGlobals() {
         g_ctx = nullptr;
     }
     if (g_model) {
-        llama_model_free(g_model);
+        llama_free_model(g_model);
         g_model = nullptr;
     }
 }
@@ -179,15 +178,14 @@ Java_com_aiguitarcoach_ai_NativeLlamaBridge_nativeGenerate(JNIEnv* env, jobject 
     env->ReleaseStringUTFChars(jPrompt, promptChars);
 
     const std::string prompt = ApplyChatTemplate(g_model, rawPrompt);
-    const llama_vocab* vocab = llama_model_get_vocab(g_model);
 
     // Tokenisér (to-pass for at undgå gættede buffers).
     const bool addBos = true;
-    int32_t needed = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+    int32_t needed = llama_tokenize(g_model, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                     nullptr, 0, addBos, false);
     if (needed < 0) needed = -needed;
     std::vector<llama_token> tokens(static_cast<size_t>(needed) + 4);
-    const int32_t nTokens = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
+    const int32_t nTokens = llama_tokenize(g_model, prompt.c_str(), static_cast<int32_t>(prompt.size()),
                                            tokens.data(), static_cast<int32_t>(tokens.size()), addBos, false);
     if (nTokens < 0) return -22;
     tokens.resize(static_cast<size_t>(nTokens));
@@ -255,8 +253,8 @@ Java_com_aiguitarcoach_ai_NativeLlamaBridge_nativeGenerate(JNIEnv* env, jobject 
     while (generated < maxTokens) {
         if (g_cancel.load()) break;
         const llama_token next = llama_sampler_sample(g_sampler, g_ctx, -1);
-        if (llama_vocab_is_eog(vocab, next)) break;
-        const int32_t pieceLen = llama_token_to_piece(vocab, next, pieceBuffer,
+        if (llama_token_is_eog(g_model, next)) break;
+        const int32_t pieceLen = llama_token_to_piece(g_model, next, pieceBuffer,
                                                       static_cast<int32_t>(sizeof(pieceBuffer)), 0, false);
         if (pieceLen > 0 && onTokenMethod && callback) {
             jstring piece = env->NewStringUTF(std::string(pieceBuffer, static_cast<size_t>(pieceLen)).c_str());
