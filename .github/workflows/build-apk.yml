@@ -39,12 +39,45 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK, NDK and CMake
-        uses: android-actions/setup-android@v3
-      - name: Install Android packages
+      # NB: android-actions/setup-android@v3 må IKKE bruges mere — den installerer
+      # den udgåede 'tools'-pakke, som Google har fjernet, så sdkmanager fejler.
+      # ubuntu-latest leverer et forinstalleret SDK (/usr/local/lib/android/sdk),
+      # så vi kalder dets sdkmanager direkte og installerer de pinnede pakker.
+      - name: Install Android SDK packages
         run: |
-          sdkmanager --install "platforms;${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}" "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}"
-          sdkmanager --licenses || true
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT"
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager \
+            "$(command -v sdkmanager || true)"; do
+            if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager ikke fundet (søgte under $SDK_ROOT/cmdline-tools)"
+            ls -la "$SDK_ROOT/cmdline-tools" || true
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+            "platform-tools" \
+            "platforms;${SDK_PLATFORM}" \
+            "build-tools;${BUILD_TOOLS}" \
+            "ndk;${NDK_VERSION}" \
+            "cmake;${CMAKE_VERSION}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "Installed platforms:"; ls "$SDK_ROOT/platforms"
+          echo "Installed NDK:"; ls "$SDK_ROOT/ndk"
+          echo "Installed CMake:"; ls "$SDK_ROOT/cmake"
 
       - name: Cache llama.cpp source
         id: llama-cache

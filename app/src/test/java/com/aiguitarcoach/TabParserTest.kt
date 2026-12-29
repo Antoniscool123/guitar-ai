@@ -20,9 +20,10 @@ class TabParserTest {
     fun parsesNotesFromAsciiTab() {
         val notes = TabParser.parse(simpleTab)
         assertTrue("Forventede noter fra tab, fik ${notes.size}", notes.isNotEmpty())
-        // Første akkords bånd pr. streng (e..E)
+        // Første akkords bånd pr. streng (e..E): første note pr. streng i takt 0
         val firstMeasure = notes.filter { it.beat < 4f }
-        val fretsByString = firstMeasure.associate { it.string to it.fret }
+        val fretsByString = firstMeasure.groupBy { it.string }
+            .mapValues { (_, stringNotes) -> stringNotes.first().fret }
         assertEquals(0, fretsByString[1])
         assertEquals(1, fretsByString[2])
         assertEquals(0, fretsByString[3])
