@@ -1,0 +1,104 @@
+package com.aiguitarcoach.ai
+
+import com.aiguitarcoach.data.CoachLanguage
+import com.aiguitarcoach.data.CoachPayload
+import com.aiguitarcoach.data.PracticeSession
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Bygger kompakte, hallucination-sikre prompts til den lokale LLM.
+ * Reglen: modellen må KUN citere metrikker der findes i JSON-payloaden.
+ */
+object PromptBuilder {
+
+    const val SYSTEM_PROMPT_DA =
+        "Du er en erfaren guitar-coach. Svar på dansk med maks 3-4 korte, konkrete tips. " +
+            "Citér KUN tal og navne der står i den medfølgende JSON. " +
+            "Opfind ikke BPM, procenter, akkorder eller sessioner. " +
+            "Hvis data mangler, så sig det ærligt og giv ét generelt råd."
+
+    const val SYSTEM_PROMPT_EN =
+        "You are an experienced guitar coach. Reply in English with at most 3-4 short, concrete tips. " +
+            "Cite ONLY numbers and names present in the JSON payload. " +
+            "Do not invent BPM, percentages, chords or sessions. " +
+            "If data is missing, say so honestly and give one general tip."
+
+    fun systemPrompt(language: CoachLanguage): String =
+        if (language == CoachLanguage.ENGGLISH) SYSTEM_PROMPT_EN else SYSTEM_PROMPT_DA
+
+    /** Kompakt session-JSON (≤ ~400 tegn) — sendes ALDRIG med rå lyd. */
+    fun payloadJson(payload: CoachPayload): String {
+        val weak = JSONArray()
+        payload.weakTransitions.take(3).forEach { w ->
+            weak.put(
+                JSONObject()
+                    .put("from", "streng ${w.fromString} bånd ${w.fromFret}")
+                    .put("to", "streng ${w.toString} bånd ${w.toFret}")
+                    .put("misses", w.misses)
+            )
+        }
+        return JSONObject()
+            .put("exercise", payload.exercise)
+            .put("target_bpm", payload.targetBpm)
+            .put("achieved_bpm", payload.achievedBpm)
+            .put("accuracy_pct", payload.accuracyPct)
+            .put("avg_timing_ms", payload.avgTimingMs)
+            .put("timing_bias", payload.timingBias)
+            .put("weak_transitions", weak)
+            .put("pitch_note", payload.pitchNote)
+            .toString()
+    }
+
+    fun payloadFromSession(session: PracticeSession): CoachPayload = CoachPayload(
+        exercise = session.exerciseTitle,
+        targetBpm = session.targetBpm,
+        achievedBpm = session.achievedBpm,
+        accuracyPct = session.accuracyPct,
+        avgTimingMs = session.avgTimingMs,
+        timingBias = when (session.timingBias) {
+            com.aiguitarcoach.data.TimingBias.EARLY -> "tidlig"
+            com.aiguitarcoach.data.TimingBias.LATE -> "sen"
+            com.aiguitarcoach.data.TimingBias.PRECISE -> "præcis"
+        },
+        weakTransitions = session.weakTransitions,
+        pitchNote = session.pitchNote
+    )
+
+    /** Byg komplette chat-beskeder (system + historie + aktuel bruger). */
+    fun buildMessages(
+        language: CoachLanguage,
+        userText: String,
+        payload: CoachPayload? = null,
+        recentSessions: List<PracticeSession> = emptyList()
+    ): List<Pair<String, String>> {
+        val messages = mutableListOf<Pair<String, String>>()
+        messages.add("system" to systemPrompt(language))
+        if (recentSessions.isNotEmpty()) {
+            val summary = recentSessions.take(5).joinToString("\n") { s ->
+                "- ${s.exerciseTitle}: ${s.achievedBpm}/${s.targetBpm} BPM, " +
+                    "${s.accuracyPct.toInt()}% nøjagtighed, timing ${s.avgTimingMs.toInt()} ms (${biasDa(s)})"
+            }
+            messages.add("system" to "Seneste sessioner:\n$summary")
+        }
+        val userWithData = if (payload != null) {
+            "$userText\n\nSessiondata (JSON):\n${payloadJson(payload)}"
+        } else userText
+        messages.add("user" to userWithData)
+        return messages
+    }
+
+    fun buildPromptString(
+        language: CoachLanguage,
+        userText: String,
+        payload: CoachPayload? = null,
+        recentSessions: List<PracticeSession> = emptyList()
+    ): String = buildMessages(language, userText, payload, recentSessions)
+        .joinToString("\n\n") { (role, content) -> "[$role]\n$content" }
+
+    private fun biasDa(s: PracticeSession): String = when (s.timingBias) {
+        com.aiguitarcoach.data.TimingBias.EARLY -> "tidlig"
+        com.aiguitarcoach.data.TimingBias.LATE -> "sen"
+        com.aiguitarcoach.data.TimingBias.PRECISE -> "præcis"
+    }
+}

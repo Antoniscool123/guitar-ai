@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">AI Guitar Coach</string>
+
+    <!-- Navigation / Top bars -->
+    <string name="nav_coach">Coach</string>
+    <string name="nav_practice">Øv</string>
+    <string name="nav_tuner">Tuner</string>
+    <string name="nav_progress">Status</string>
+    <string name="nav_settings">Indstillinger</string>
+
+    <string name="coach_title">Guitar Coach</string>
+    <string name="practice_title">Øvelsesstudie</string>
+    <string name="tuner_title">Tuner</string>
+    <string name="progress_title">Status</string>
+    <string name="settings_title">Indstillinger</string>
+
+    <!-- Coach screen -->
+    <string name="coach_welcome">Klar til dagens pas?</string>
+    <string name="coach_welcome_sub">Din lokale coach er klar offline.</string>
+    <string name="coach_start_exercise">Start øvelse</string>
+    <string name="coach_ask_advice">Spørg om råd</string>
+    <string name="coach_privacy">100% offline · Lyd forlader aldrig telefonen</string>
+    <string name="coach_placeholder">Spørg din coach om teknik, riffs eller øvelser…</string>
+    <string name="coach_basis_mode">Basis-mode</string>
+    <string name="coach_ready">Klar offline</string>
+    <string name="coach_suggestion_1">Byg en 10 min warm-up</string>
+    <string name="coach_suggestion_2">Analysér min sidste session</string>
+    <string name="coach_suggestion_3">Hvordan får jeg renere power chords?</string>
+    <string name="coach_suggestion_4">Hvorfor buzzer min E5?</string>
+    <string name="coach_attach_session">Vedhæft seneste session</string>
+    <string name="coach_no_model">Ingen model · basis-mode</string>
+    <string name="coach_thinking">Coachen tænker…</string>
+
+    <!-- Coach KPI / metrics labels -->
+    <string name="metric_maal">Mål</string>
+    <string name="metric_sidst">Sidst</string>
+    <string name="metric_bpm">BPM</string>
+    <string name="metric_accuracy">NØJAGTIGHED</string>
+    <string name="metric_timing">TIMING</string>
+    <string name="metric_early">tidlig</string>
+    <string name="metric_precise">præcis</string>
+    <string name="metric_late">sen</string>
+
+    <!-- Practice screen -->
+    <string name="practice_import">Importér</string>
+    <string name="practice_exit">Afslut</string>
+    <string name="practice_personal_best">Bedste</string>
+    <string name="practice_auto_bpm">Auto-BPM</string>
+    <string name="practice_auto_bpm_hint">+5 ved 85%</string>
+    <string name="practice_loop">Loop-takt</string>
+    <string name="practice_hears">Hører: %1$s (%2$d%% sikker)</string>
+    <string name="practice_low_signal">Lavt signal — spil højere eller justér gate</string>
+    <string name="practice_completed">Pas fuldført</string>
+    <string name="practice_new_record">Ny rekord</string>
+    <string name="practice_get_coaching">Få coaching fra AI</string>
+    <string name="practice_again">Øv igen</string>
+    <string name="practice_weak">Svagest overgang</string>
+
+    <!-- Session post-sheet stats -->
+    <string name="stat_target_bpm">Mål-BPM</string>
+    <string name="stat_achieved_bpm">Opnået BPM</string>
+    <string name="stat_accuracy">Nøjagtighed</string>
+    <string name="stat_timing">Timing</string>
+
+    <!-- Categories -->
+    <string name="cat_all">Alle</string>
+    <string name="cat_power">Power Chords</string>
+    <string name="cat_single">Single-Note</string>
+    <string name="cat_speed">Speed Drills</string>
+    <string name="cat_open">Open Chords</string>
+    <string name="cat_rhythm">Rhythm</string>
+    <string name="cat_custom">Egne</string>
+
+    <!-- Tuner -->
+    <string name="tuner_tab">Tuner</string>
+    <string name="metronome_tab">Metronom</string>
+    <string name="tuner_standard">Standard</string>
+    <string name="tuner_dropd">Drop D</string>
+    <string name="tuner_eb">Eb Standard</string>
+    <string name="tuner_reference">440 Hz</string>
+    <string name="tuner_down">Stem ned ↓</string>
+    <string name="tuner_up">Stem op ↑</string>
+    <string name="tuner_perfect">Perfekt stemt</string>
+    <string name="tuner_input_level">Inputniveau</string>
+    <string name="tuner_tap_tempo">Tap tempo</string>
+    <string name="tuner_sound">Lyd</string>
+    <string name="tuner_haptic">Haptik</string>
+    <string name="tuner_beat_4">4/4</string>
+    <string name="tuner_beat_3">3/4</string>
+    <string name="tuner_beat_6">6/8</string>
+    <string name="tuner_sub_4">1/4</string>
+    <string name="tuner_sub_8">1/8</string>
+    <string name="tuner_sub_triplet">Triol</string>
+    <string name="tuner_sub_16">1/16</string>
+
+    <!-- Progress -->
+    <string name="progress_week_time">Øvetid (uge)</string>
+    <string name="progress_streak">Streak</string>
+    <string name="progress_total">Pas i alt</string>
+    <string name="progress_weak_points">Svage punkter</string>
+    <string name="progress_recent">Seneste sessioner</string>
+    <string name="progress_practice_now">Øv nu</string>
+    <string name="progress_import">Importér tab/JSON</string>
+    <string name="progress_export">Eksportér</string>
+    <string name="progress_reset">Nulstil historik</string>
+    <string name="progress_reset_confirm">Er du sikker på, at du vil slette al historik? Det kan ikke fortrydes.</string>
+    <string name="progress_empty">Ingen sessioner endnu — start et pas under Øv.</string>
+
+    <!-- Settings -->
+    <string name="settings_ai_model">LOKAL AI-MODEL</string>
+    <string name="settings_coach_lang">COACH &amp; SPROG</string>
+    <string name="settings_audio">LYD &amp; MIKROFON</string>
+    <string name="settings_appearance">UDSEENDE &amp; FEEDBACK</string>
+    <string name="settings_advanced">AVANCERET (LLM)</string>
+    <string name="settings_noise_gate">Støj-gate</string>
+    <string name="settings_sensitivity">Mikrofon-følsomhed</string>
+    <string name="settings_latency">Latenstuning</string>
+    <string name="settings_theme_dark">Mørk</string>
+    <string name="settings_theme_light">Lys</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_haptic">Haptisk feedback</string>
+    <string name="settings_language_da">Dansk</string>
+    <string name="settings_language_en">Engelsk</string>
+    <string name="settings_debug">Vis debug-stats i chat</string>
+    <string name="settings_import_gguf">Importér .gguf-fil</string>
+    <string name="settings_download_url">Hent via direkte .gguf-URL</string>
+    <string name="settings_ram">RAM ledig</string>
+    <string name="settings_storage">Lager ledigt</string>
+    <string name="settings_recommended">Anbefalet</string>
+    <string name="settings_cpu_threads">CPU-tråde</string>
+    <string name="settings_context">Kontekst</string>
+    <string name="settings_temperature">Temperatur</string>
+    <string name="settings_max_tokens">Maks tokens</string>
+    <string name="settings_system_prompt">System-prompt (skrivebeskyttet)</string>
+    <string name="settings_load">Indlæs model</string>
+    <string name="settings_remove">Fjern model</string>
+    <string name="settings_loaded">Model indlæst</string>
+    <string name="settings_none">Ingen model</string>
+    <string name="settings_downloading">Henter…</string>
+    <string name="settings_auto">Auto</string>
+    <string name="settings_pause">Pause</string>
+    <string name="settings_cancel">Annullér</string>
+
+    <!-- Microphone permission -->
+    <string name="mic_title">Mikrofonadgang</string>
+    <string name="mic_body">AI Guitar Coach bruger mikrofonen til at høre din guitar i realtid. Lyden forlader aldrig telefonen.</string>
+    <string name="mic_grant">Giv adgang</string>
+
+    <!-- Generic -->
+    <string name="action_send">Send</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_back">Tilbage</string>
+    <string name="action_play">Afspil</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_close">Luk</string>
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Annullér</string>
+    <string name="units_bpm">BPM</string>
+    <string name="units_hz">Hz</string>
+    <string name="units_cents">cents</string>
+    <string name="units_ms">ms</string>
+</resources>

@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "exercises": [
+    {
+      "id": "kromatisk_spider",
+      "title": "Kromatisk Spider Warm-Up",
+      "category": "SINGLE",
+      "difficulty": 1,
+      "tuning": "STANDARD",
+      "startBpm": 60,
+      "targetBpm": 120,
+      "description": "1-2-3-4 på hver streng, én finger pr. bånd. Hold håndleddet afslappet og brug alternerende anslag.",
+      "notes": [
+        {"beat":0,"string":6,"fret":1,"finger":1,"durationBeats":1},{"beat":1,"string":6,"fret":2,"finger":2,"durationBeats":1},{"beat":2,"string":6,"fret":3,"finger":3,"durationBeats":1},{"beat":3,"string":6,"fret":4,"finger":4,"durationBeats":1},
+        {"beat":4,"string":5,"fret":1,"finger":1,"durationBeats":1},{"beat":5,"string":5,"fret":2,"finger":2,"durationBeats":1},{"beat":6,"string":5,"fret":3,"finger":3,"durationBeats":1},{"beat":7,"string":5,"fret":4,"finger":4,"durationBeats":1},
+        {"beat":8,"string":4,"fret":1,"finger":1,"durationBeats":1},{"beat":9,"string":4,"fret":2,"finger":2,"durationBeats":1},{"beat":10,"string":4,"fret":3,"finger":3,"durationBeats":1},{"beat":11,"string":4,"fret":4,"finger":4,"durationBeats":1},
+        {"beat":12,"string":3,"fret":1,"finger":1,"durationBeats":1},{"beat":13,"string":3,"fret":2,"finger":2,"durationBeats":1},{"beat":14,"string":3,"fret":3,"finger":3,"durationBeats":1},{"beat":15,"string":3,"fret":4,"finger":4,"durationBeats":1}
+      ]
+    },
+    {
+      "id": "em_pentatonisk_loeb",
+      "title": "E-moll Pentatonisk Løb",
+      "category": "SINGLE",
+      "difficulty": 2,
+      "tuning": "STANDARD",
+      "startBpm": 70,
+      "targetBpm": 130,
+      "description": "E-moll pentatonisk op og ned over to positioner. Fokuser på legato og rene båndskift.",
+      "notes": [
+        {"beat":0,"string":6,"fret":12,"finger":3,"durationBeats":1},{"beat":1,"string":6,"fret":15,"finger":4,"durationBeats":1},
+        {"beat":2,"string":5,"fret":12,"finger":1,"durationBeats":1},{"beat":3,"string":5,"fret":14,"finger":3,"durationBeats":1},
+        {"beat":4,"string":4,"fret":12,"finger":1,"durationBeats":1},{"beat":5,"string":4,"fret":14,"finger":3,"durationBeats":1},
+        {"beat":6,"string":3,"fret":12,"finger":1,"durationBeats":1},{"beat":7,"string":3,"fret":14,"finger":2,"durationBeats":1},
+        {"beat":8,"string":2,"fret":13,"finger":2,"durationBeats":1},{"beat":9,"string":2,"fret":15,"finger":4,"durationBeats":1},
+        {"beat":10,"string":1,"fret":12,"finger":1,"durationBeats":1},{"beat":11,"string":1,"fret":15,"finger":4,"durationBeats":1},
+        {"beat":12,"string":1,"fret":12,"finger":1,"durationBeats":1},{"beat":13,"string":1,"fret":15,"finger":4,"durationBeats":1}
+      ]
+    },
+    {
+      "id": "single_note_alternativ_riff",
+      "title": "Single-Note Alternativ-Anslag Riff",
+      "category": "SINGLE",
+      "difficulty": 2,
+      "tuning": "STANDARD",
+      "startBpm": 80,
+      "targetBpm": 150,
+      "description": "Stramme 8.-dele med skiftevis ned- og opanslag. Øv riffet i små loops før fuld fart.",
+      "notes": [
+        {"beat":0,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":0.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":1,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":1.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":2,"string":6,"fret":3,"finger":3,"durationBeats":1},{"beat":3,"string":6,"fret":5,"finger":4,"durationBeats":1},
+        {"beat":4,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":4.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":5.5,"string":6,"fret":3,"finger":3,"durationBeats":0.5},
+        {"beat":6,"string":6,"fret":5,"finger":4,"durationBeats":1},{"beat":7,"string":5,"fret":3,"finger":3,"durationBeats":1}
+      ]
+    },
+    {
+      "id": "power_chord_fundament",
+      "title": "Power Chord Fundament",
+      "category": "POWER",
+      "difficulty": 1,
+      "tuning": "STANDARD",
+      "startBpm": 70,
+      "targetBpm": 120,
+      "description": "E5 – G5 – A5 med pege- og lillefinger (1-3-4 teknik). Slå kun de tre dybe strenge an og rul fingrene let.",
+      "notes": [
+        {"beat":0,"string":6,"fret":0,"finger":1,"durationBeats":2},{"beat":0,"string":5,"fret":2,"finger":3,"durationBeats":2},{"beat":0,"string":4,"fret":2,"finger":4,"durationBeats":2},
+        {"beat":2,"string":6,"fret":3,"finger":1,"durationBeats":2},{"beat":2,"string":5,"fret":5,"finger":3,"durationBeats":2},{"beat":2,"string":4,"fret":5,"finger":4,"durationBeats":2},
+        {"beat":4,"string":6,"fret":5,"finger":1,"durationBeats":2},{"beat":4,"string":5,"fret":7,"finger":3,"durationBeats":2},{"beat":4,"string":4,"fret":7,"finger":4,"durationBeats":2},
+        {"beat":6,"string":6,"fret":3,"finger":1,"durationBeats":2},{"beat":6,"string":5,"fret":5,"finger":3,"durationBeats":2},{"beat":6,"string":4,"fret":5,"finger":4,"durationBeats":2}
+      ]
+    },
+    {
+      "id": "hurtige_power_chord_skift",
+      "title": "Hurtige Power Chord Skift",
+      "category": "POWER",
+      "difficulty": 3,
+      "tuning": "STANDARD",
+      "startBpm": 80,
+      "targetBpm": 160,
+      "description": "A5 – C5 – D5 – G5 i 8.-dele. Hold formen intakt og løft kun nok til at undgå støj mellem skiftene.",
+      "notes": [
+        {"beat":0,"string":5,"fret":7,"finger":1,"durationBeats":1},{"beat":0,"string":4,"fret":9,"finger":3,"durationBeats":1},{"beat":0,"string":3,"fret":9,"finger":4,"durationBeats":1},
+        {"beat":1,"string":5,"fret":10,"finger":1,"durationBeats":1},{"beat":1,"string":4,"fret":12,"finger":3,"durationBeats":1},{"beat":1,"string":3,"fret":12,"finger":4,"durationBeats":1},
+        {"beat":2,"string":4,"fret":12,"finger":1,"durationBeats":1},{"beat":2,"string":3,"fret":14,"finger":3,"durationBeats":1},{"beat":2,"string":2,"fret":14,"finger":4,"durationBeats":1},
+        {"beat":3,"string":6,"fret":3,"finger":1,"durationBeats":1},{"beat":3,"string":5,"fret":5,"finger":3,"durationBeats":1},{"beat":3,"string":4,"fret":5,"finger":4,"durationBeats":1},
+        {"beat":4,"string":5,"fret":7,"finger":1,"durationBeats":1},{"beat":4,"string":4,"fret":9,"finger":3,"durationBeats":1},{"beat":4,"string":3,"fret":9,"finger":4,"durationBeats":1}
+      ]
+    },
+    {
+      "id": "palm_muting_chug",
+      "title": "Palm-Muting Chug & Accent",
+      "category": "RHYTHM",
+      "difficulty": 3,
+      "tuning": "STANDARD",
+      "startBpm": 90,
+      "targetBpm": 170,
+      "description": "16.-dele på lav E med håndroden på broen. Accentér på 1 og 3, resten holdes korte og dæmpede.",
+      "notes": [
+        {"beat":0,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":0.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":1,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":1.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":2,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":2.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":3,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":3.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":4,"string":6,"fret":0,"finger":0,"durationBeats":1},{"beat":5,"string":6,"fret":6,"finger":4,"durationBeats":1},
+        {"beat":6,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":6.5,"string":6,"fret":0,"finger":0,"durationBeats":0.5},
+        {"beat":7,"string":6,"fret":0,"finger":0,"durationBeats":0.5},{"beat":7.5,"string":6,"fret":5,"finger":3,"durationBeats":0.5}
+      ]
+    },
+    {
+      "id": "aabne_akkordskift",
+      "title": "Åbne Akkordskift",
+      "category": "OPEN",
+      "difficulty": 1,
+      "tuning": "STANDARD",
+      "startBpm": 60,
+      "targetBpm": 110,
+      "description": "Em – G – C – D i én takt hver. Find de fælles ankerfingre og undgå at løfte hele hånden unødigt.",
+      "notes": [
+        {"beat":0,"string":5,"fret":2,"finger":2,"durationBeats":4},{"beat":0,"string":4,"fret":2,"finger":3,"durationBeats":4},
+        {"beat":4,"string":6,"fret":3,"finger":2,"durationBeats":4},{"beat":4,"string":5,"fret":2,"finger":1,"durationBeats":4},{"beat":4,"string":1,"fret":3,"finger":3,"durationBeats":4},
+        {"beat":8,"string":5,"fret":3,"finger":3,"durationBeats":4},{"beat":8,"string":4,"fret":2,"finger":2,"durationBeats":4},{"beat":8,"string":2,"fret":1,"finger":1,"durationBeats":4},
+        {"beat":12,"string":3,"fret":2,"finger":1,"durationBeats":4},{"beat":12,"string":1,"fret":2,"finger":3,"durationBeats":4},{"beat":12,"string":2,"fret":3,"finger":2,"durationBeats":4}
+      ]
+    },
+    {
+      "id": "hastighed_bursts",
+      "title": "Hastighedsudfordring",
+      "category": "SPEED",
+      "difficulty": 4,
+      "tuning": "STANDARD",
+      "startBpm": 100,
+      "targetBpm": 190,
+      "description": "16.-dels bursts efterfulgt af hviletakter. Spil burstet rent og slap af i pauserne — speed kommer af kontrol.",
+      "notes": [
+        {"beat":0,"string":6,"fret":12,"finger":1,"durationBeats":0.25},{"beat":0.25,"string":6,"fret":13,"finger":2,"durationBeats":0.25},
+        {"beat":0.5,"string":6,"fret":14,"finger":3,"durationBeats":0.25},{"beat":0.75,"string":6,"fret":15,"finger":4,"durationBeats":0.25},
+        {"beat":2,"string":5,"fret":12,"finger":1,"durationBeats":0.25},{"beat":2.25,"string":5,"fret":13,"finger":2,"durationBeats":0.25},
+        {"beat":2.5,"string":5,"fret":14,"finger":3,"durationBeats":0.25},{"beat":2.75,"string":5,"fret":15,"finger":4,"durationBeats":0.25},
+        {"beat":4,"string":4,"fret":12,"finger":1,"durationBeats":0.25},{"beat":4.25,"string":4,"fret":13,"finger":2,"durationBeats":0.25},
+        {"beat":4.5,"string":4,"fret":14,"finger":3,"durationBeats":0.25},{"beat":4.75,"string":4,"fret":15,"finger":4,"durationBeats":0.25},
+        {"beat":6,"string":3,"fret":12,"finger":1,"durationBeats":0.25},{"beat":6.25,"string":3,"fret":13,"finger":2,"durationBeats":0.25},
+        {"beat":6.5,"string":3,"fret":14,"finger":3,"durationBeats":0.25},{"beat":6.75,"string":3,"fret":15,"finger":4,"durationBeats":0.25}
+      ]
+    }
+  ]
+}
