@@ -21,13 +21,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,13 +60,21 @@ fun PracticeLibraryContent(
     onExerciseClick: (Exercise) -> Unit,
     onImportClick: () -> Unit,
     isLoading: Boolean,
+    customIds: Set<String> = emptySet(),
+    onNewAiExercise: () -> Unit = {},
+    onDeleteCustom: (Exercise) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val spacing = GuitarTheme.spacing
     val scheme = MaterialTheme.colorScheme
 
-    val filtered = if (selectedCategory == ExerciseCategory.ALL) exercises
-    else exercises.filter { it.category == selectedCategory }
+    val filtered = when (selectedCategory) {
+        ExerciseCategory.ALL -> exercises
+        // "Egne" viser alle brugerens gemte øvelser (AI + importerede).
+        ExerciseCategory.CUSTOM -> exercises.filter { it.id in customIds }
+        else -> exercises.filter { it.category == selectedCategory }
+    }
+    var pendingDelete by remember { mutableStateOf<Exercise?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(
@@ -77,6 +92,11 @@ fun PracticeLibraryContent(
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
+            TonalPillButton(
+                text = stringResource(R.string.practice_new_ai),
+                onClick = onNewAiExercise
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             TonalPillButton(
                 text = stringResource(R.string.practice_import),
                 onClick = onImportClick
@@ -106,6 +126,30 @@ fun PracticeLibraryContent(
             }
         }
 
+        pendingDelete?.let { exercise ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text(stringResource(R.string.ai_delete_title)) },
+                text = { Text(stringResource(R.string.ai_delete_msg, exercise.title)) },
+                confirmButton = {
+                    TonalPillButton(
+                        text = stringResource(R.string.ai_delete),
+                        onClick = {
+                            onDeleteCustom(exercise)
+                            pendingDelete = null
+                        },
+                        visual = com.aiguitarcoach.ui.components.PillVisual.DESTRUCTIVE
+                    )
+                },
+                dismissButton = {
+                    TonalPillButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = { pendingDelete = null }
+                    )
+                }
+            )
+        }
+
         if (isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = scheme.onSurfaceVariant)
@@ -121,10 +165,13 @@ fun PracticeLibraryContent(
                 verticalArrangement = Arrangement.spacedBy(spacing.cardGap)
             ) {
                 items(filtered, key = { it.id }) { exercise ->
+                    val isCustom = exercise.id in customIds
                     ExerciseCard(
                         exercise = exercise,
                         record = records[exercise.id],
-                        onClick = { onExerciseClick(exercise) }
+                        isCustom = isCustom,
+                        onClick = { onExerciseClick(exercise) },
+                        onDelete = if (isCustom) { { pendingDelete = exercise } } else null
                     )
                 }
                 if (filtered.isEmpty()) {
@@ -143,7 +190,13 @@ fun PracticeLibraryContent(
 }
 
 @Composable
-private fun ExerciseCard(exercise: Exercise, record: ExerciseRecord?, onClick: () -> Unit) {
+private fun ExerciseCard(
+    exercise: Exercise,
+    record: ExerciseRecord?,
+    isCustom: Boolean = false,
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)? = null
+) {
     val colors = GuitarTheme.colors
     val scheme = MaterialTheme.colorScheme
     val spacing = GuitarTheme.spacing
@@ -169,7 +222,21 @@ private fun ExerciseCard(exercise: Exercise, record: ExerciseRecord?, onClick: (
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                if (isCustom) {
+                    Surface(
+                        shape = GuitarShapes.Pill,
+                        color = colors.aiGradient[1].copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, colors.aiGradient[1])
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_badge),
+                            style = tabularStyle(MaterialTheme.typography.labelSmall),
+                            color = colors.aiGradient[1],
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 DifficultyDots(difficulty = exercise.difficulty)
             }
             Text(
@@ -193,6 +260,16 @@ private fun ExerciseCard(exercise: Exercise, record: ExerciseRecord?, onClick: (
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                if (onDelete != null) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = stringResource(R.string.ai_delete),
+                            tint = colors.statusMiss,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Icon(
                     imageVector = Icons.Rounded.FileUpload,
                     contentDescription = null,

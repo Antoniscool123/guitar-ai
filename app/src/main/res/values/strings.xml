@@ -72,6 +72,33 @@
     <string name="cat_open">Open Chords</string>
     <string name="cat_rhythm">Rhythm</string>
     <string name="cat_custom">Egne</string>
+    <string name="practice_new_ai">Ny AI-øvelse</string>
+    <string name="ai_badge">AI</string>
+    <string name="ai_delete_title">Slet øvelse?</string>
+    <string name="ai_delete_msg">“%1$s” slettes permanent fra dine egne øvelser.</string>
+    <string name="ai_delete">Slet</string>
+    <string name="coach_make_exercise">Lav som øvelse</string>
+    <string name="gen_title">Ny AI-øvelse</string>
+    <string name="gen_wish_label">Dit ønske</string>
+    <string name="gen_wish_hint">fx: hurtige skift mellem E5, G5 og A5 — eller “arpeggio i A-mol”</string>
+    <string name="gen_focus">Fokus</string>
+    <string name="gen_focus_auto">Automatisk</string>
+    <string name="gen_level">Niveau</string>
+    <string name="gen_bars">Længde (takter)</string>
+    <string name="gen_start_bpm">Start-BPM</string>
+    <string name="gen_from_session">Basér på mit seneste øvepas</string>
+    <string name="gen_generate">Generér øvelse</string>
+    <string name="gen_generating">Genererer øvelse …</string>
+    <string name="gen_save_and_practice">Gem &amp; Øv nu</string>
+    <string name="gen_again">Lav ny</string>
+    <string name="gen_retry">Prøv igen</string>
+    <string name="gen_offline">Lav offline-øvelse i stedet</string>
+    <string name="gen_error_title">Kunne ikke generere øvelsen</string>
+    <string name="gen_error_no_key">Ingen API-nøgle gemt. Tilføj en nøgle i Indstillinger, eller lav en øvelse offline.</string>
+    <string name="gen_error_failed">AI'en kunne ikke lave en gyldig øvelse. Prøv igen med en anden instruks.</string>
+    <string name="gen_open_settings">Åbn Indstillinger</string>
+    <string name="gen_badge_offline">Offline</string>
+    <string name="gen_meta">%1$d–%2$d BPM · 4/4 · niveau %3$d/5</string>
 
     <!-- Tuner -->
     <string name="tuner_tab">Tuner</string>

@@ -184,6 +184,10 @@ class LocalDatabase(context: Context) :
         writableDatabase.insertWithOnConflict("custom_exercises", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun deleteCustomExercise(id: String) {
+        writableDatabase.delete("custom_exercises", "id = ?", arrayOf(id))
+    }
+
     fun customExerciseJsons(): List<String> {
         val out = mutableListOf<String>()
         readableDatabase.query("custom_exercises", arrayOf("json"), null, null, null, null, null).use { c ->

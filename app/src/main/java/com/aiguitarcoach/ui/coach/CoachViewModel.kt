@@ -33,7 +33,8 @@ data class CoachUiState(
     val todaysTargetBpm: Int = 0,
     val todaysLastBpm: Int? = null,
     val attachLastSession: Boolean = false,
-    val debugLine: String? = null
+    val debugLine: String? = null,
+    val pendingExerciseWish: String? = null
 )
 
 class CoachViewModel(private val container: AppContainer) : ViewModel() {
@@ -115,6 +116,12 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
             )
         }
         container.database.insertChatMessage(userMsg)
+
+        // "Lav en øvelse ..." → åbn AI-øvelsesgeneratoren i stedet for et chat-svar.
+        if (payload == null && isExerciseRequest(text)) {
+            _state.update { it.copy(pendingExerciseWish = text, isStreaming = false) }
+            return
+        }
 
         val settings = _state.value.settings
         val recent = container.database.recentSessions(5)
@@ -200,5 +207,15 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
     override fun onCleared() {
         container.cloudLlmEngine.cancel()
         super.onCleared()
+    }
+
+    fun consumePendingExerciseWish() = _state.update { it.copy(pendingExerciseWish = null) }
+
+    companion object {
+        private val exerciseRequestRegex =
+            Regex("""(?i)(lav|make|create|generer|generate|byg|build).{0,60}(øvelse|exercise|drill|opgave)""")
+
+        fun isExerciseRequest(text: String): Boolean =
+            exerciseRequestRegex.containsMatchIn(text)
     }
 }

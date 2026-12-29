@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
 import com.aiguitarcoach.data.ChatMessage
+import com.aiguitarcoach.data.Exercise
 import com.aiguitarcoach.ui.components.AiGlowCard
 import com.aiguitarcoach.ui.components.AiSparkIcon
 import com.aiguitarcoach.ui.components.FilterChipPill
@@ -63,6 +65,8 @@ import com.aiguitarcoach.ui.components.MarkdownText
 import com.aiguitarcoach.ui.components.StatusKind
 import com.aiguitarcoach.ui.components.StatusPill
 import com.aiguitarcoach.ui.components.TonalPillButton
+import com.aiguitarcoach.ui.exercises.ExerciseGeneratorSheet
+import com.aiguitarcoach.ui.exercises.ExerciseGeneratorViewModel
 import com.aiguitarcoach.ui.navigation.rememberIsKeyboardOpen
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
@@ -71,8 +75,10 @@ import com.aiguitarcoach.ui.theme.tabularStyle
 @Composable
 fun CoachScreen(
     viewModel: CoachViewModel,
+    generatorViewModel: ExerciseGeneratorViewModel,
     onOpenSettings: () -> Unit,
     onStartExercise: () -> Unit,
+    onPracticeExercise: (Exercise) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
@@ -86,6 +92,15 @@ fun CoachScreen(
         stringResource(R.string.coach_suggestion_3),
         stringResource(R.string.coach_suggestion_4)
     )
+
+    // "Lav en øvelse ..."-besked → åbn generator-sheetet med ønsket forudfyldt.
+    LaunchedEffect(state.pendingExerciseWish) {
+        val wish = state.pendingExerciseWish
+        if (wish != null) {
+            generatorViewModel.open(wish)
+            viewModel.consumePendingExerciseWish()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize().background(scheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -252,6 +267,13 @@ fun CoachScreen(
                             onClick = { viewModel.sendSuggestion(suggestion) }
                         )
                     }
+                    item {
+                        FilterChipPill(
+                            label = stringResource(R.string.coach_make_exercise),
+                            selected = false,
+                            onClick = { generatorViewModel.open() }
+                        )
+                    }
                 }
                 if (state.attachLastSession && state.lastSession != null) {
                     StatusPill(
@@ -322,6 +344,13 @@ fun CoachScreen(
                 }
             }
         }
+
+        // AI-øvelsesgenerator (bottom sheet) — gem & øv går direkte til Øv-skærmen.
+        ExerciseGeneratorSheet(
+            viewModel = generatorViewModel,
+            onSaveAndPractice = { exercise -> onPracticeExercise(exercise) },
+            onOpenSettings = onOpenSettings
+        )
     }
 }
 

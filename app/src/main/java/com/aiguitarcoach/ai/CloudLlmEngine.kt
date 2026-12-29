@@ -56,6 +56,15 @@ sealed interface CloudTestResult {
     data class NetworkError(val message: String) : CloudTestResult
 }
 
+/** Resultat af ét ikke-streamende chat-kald (chatOnce). */
+sealed interface ChatOnceResult {
+    data class Success(val text: String, val finishReason: String?) : ChatOnceResult
+    data class HttpFailure(val code: Int, val retryAfterSec: Long?) : ChatOnceResult
+    data class NetworkFailure(val message: String) : ChatOnceResult
+    data object NotConfigured : ChatOnceResult
+    data object Cancelled : ChatOnceResult
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // SSE-parsing (OpenAI-kompatible providers). Ren og JVM-testbar.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -100,6 +109,20 @@ internal object SseParser {
         }
     }
 
+    /** finish_reason fra et JSON-svar/-chunk (fx "length" ved afskåret output), eller null. */
+    fun parseFinishReason(jsonText: String): String? = try {
+        val obj = JSONObject(jsonText)
+        val choices = obj.optJSONArray("choices")
+        if (choices == null || choices.length() == 0) {
+            null
+        } else {
+            choices.optJSONObject(0)?.optString("finish_reason")
+                ?.takeIf { it.isNotEmpty() && it != "null" }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     /** Ikke-streamende svar (nogle endpoints ignorerer stream=true): choices[0].message.content. */
     fun parseSingleResponse(body: String): String? {
         return try {
@@ -120,15 +143,19 @@ internal object SseParser {
 // ─────────────────────────────────────────────────────────────────────────────
 
 internal sealed interface AttemptResult {
-    data class Success(val text: String) : AttemptResult
+    data class Success(val text: String, val finishReason: String? = null) : AttemptResult
     data class HttpFailure(val code: Int, val retryAfterSec: Long?) : AttemptResult
     data class NetworkFailure(val message: String) : AttemptResult
     data object Cancelled : AttemptResult
 }
 
 internal sealed interface GenerationOutcome {
-    data class Success(val provider: ResolvedProvider, val text: String) : GenerationOutcome
-    data class AllFailed(val lastError: String?) : GenerationOutcome
+    data class Success(
+        val provider: ResolvedProvider,
+        val text: String,
+        val finishReason: String? = null
+    ) : GenerationOutcome
+    data class AllFailed(val lastError: String?, val lastHttpCode: Int? = null) : GenerationOutcome
     data object Cancelled : GenerationOutcome
 }
 
@@ -138,6 +165,7 @@ internal fun cooldownMsFor(result: AttemptResult): Long = when (result) {
         429 -> ((result.retryAfterSec ?: 60L).coerceIn(0L, 3600L)) * 1000L
         402 -> 3_600_000L
         401, 403 -> 600_000L
+        400, 422 -> 0L // fx afvist response_format — provideren fejler ikke, formatet gør
         in 500..599 -> 30_000L
         else -> 60_000L
     }
@@ -154,6 +182,7 @@ internal fun executeGeneration(
     isCancelled: () -> Boolean
 ): GenerationOutcome {
     var lastError: String? = null
+    var lastHttpCode: Int? = null
     for (provider in providers) {
         if (isCancelled()) return GenerationOutcome.Cancelled
         val coolingUntil = cooldowns[provider.providerId] ?: 0L
@@ -164,20 +193,22 @@ internal fun executeGeneration(
         when (val result = attempt(provider, onDelta)) {
             is AttemptResult.Success -> {
                 cooldowns.remove(provider.providerId)
-                return GenerationOutcome.Success(provider, result.text)
+                return GenerationOutcome.Success(provider, result.text, result.finishReason)
             }
             AttemptResult.Cancelled -> return GenerationOutcome.Cancelled
             is AttemptResult.HttpFailure -> {
                 cooldowns[provider.providerId] = nowMs + cooldownMsFor(result)
                 lastError = "HTTP ${result.code}"
+                lastHttpCode = result.code
             }
             is AttemptResult.NetworkFailure -> {
                 cooldowns[provider.providerId] = nowMs + cooldownMsFor(result)
                 lastError = result.message
+                lastHttpCode = null
             }
         }
     }
-    return GenerationOutcome.AllFailed(lastError)
+    return GenerationOutcome.AllFailed(lastError, lastHttpCode)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -431,6 +462,62 @@ class CloudLlmEngine(
         }
     }
 
+    /**
+     * Ét ikke-streamende kald gennem hele fallback-kæden (bruges til
+     * struktureret JSON-output, fx øvelsesgenerering). Returnerer også
+     * finish_reason, så afskårede svar (fx "length") kan opdages.
+     */
+    suspend fun chatOnce(
+        messages: List<LlmMessage>,
+        temperature: Float,
+        maxTokens: Int,
+        responseFormat: JSONObject? = null
+    ): ChatOnceResult = withContext(Dispatchers.IO) {
+        val providers = resolveChain(configRepository.state.value)
+        if (providers.isEmpty()) return@withContext ChatOnceResult.NotConfigured
+        val inputEstimate = messages.sumOf { CloudConfigRepository.estimateTokens(it.content) }
+        cancelled = false
+        val outcome = executeGeneration(
+            providers = providers,
+            cooldowns = cooldowns,
+            nowMs = System.currentTimeMillis(),
+            attempt = { provider, _ ->
+                configRepository.recordCall(provider.providerId)
+                val result = httpAttempt(
+                    provider = provider,
+                    messages = messages,
+                    temperature = temperature,
+                    maxTokens = maxTokens,
+                    stream = false,
+                    onDelta = {},
+                    responseFormat = responseFormat
+                )
+                if (result is AttemptResult.Success) {
+                    configRepository.recordTokens(
+                        provider.providerId,
+                        inputEstimate,
+                        CloudConfigRepository.estimateTokens(result.text)
+                    )
+                }
+                result
+            },
+            onDelta = {},
+            isCancelled = { cancelled }
+        )
+        when (outcome) {
+            is GenerationOutcome.Success -> ChatOnceResult.Success(outcome.text, outcome.finishReason)
+            GenerationOutcome.Cancelled -> ChatOnceResult.Cancelled
+            is GenerationOutcome.AllFailed -> {
+                val code = outcome.lastHttpCode
+                if (code != null) {
+                    ChatOnceResult.HttpFailure(code, null)
+                } else {
+                    ChatOnceResult.NetworkFailure(outcome.lastError ?: "Ukendt netv\u00e6rksfejl")
+                }
+            }
+        }
+    }
+
     private fun resolveChain(data: CloudConfigData): List<ResolvedProvider> {
         val primary = CloudProviderPreset.byId(data.primaryProviderId)
         val ordered = mutableListOf(primary)
@@ -451,7 +538,8 @@ class CloudLlmEngine(
         messages: List<LlmMessage>,
         temperature: Float,
         maxTokens: Int,
-        stream: Boolean
+        stream: Boolean,
+        responseFormat: JSONObject? = null
     ): JSONObject {
         val jsonMessages = JSONArray()
         messages.forEach { msg ->
@@ -461,12 +549,16 @@ class CloudLlmEngine(
                     .put("content", msg.content)
             )
         }
-        return JSONObject()
+        val request = JSONObject()
             .put("model", model)
             .put("messages", jsonMessages)
             .put("stream", stream)
             .put("temperature", temperature.toDouble())
             .put("max_tokens", maxTokens)
+        if (responseFormat != null) {
+            request.put("response_format", responseFormat)
+        }
+        return request
     }
 
     private class StreamCancelledException : RuntimeException("cancelled")
@@ -478,7 +570,8 @@ class CloudLlmEngine(
         temperature: Float,
         maxTokens: Int,
         stream: Boolean,
-        onDelta: (String) -> Unit
+        onDelta: (String) -> Unit,
+        responseFormat: JSONObject? = null
     ): AttemptResult {
         var connection: HttpURLConnection? = null
         try {
@@ -500,7 +593,8 @@ class CloudLlmEngine(
                 messages = messages,
                 temperature = temperature,
                 maxTokens = maxTokens,
-                stream = stream
+                stream = stream,
+                responseFormat = responseFormat
             ).toString()
             connection.outputStream.use { out ->
                 out.write(body.toByteArray(Charsets.UTF_8))
@@ -517,6 +611,7 @@ class CloudLlmEngine(
             val rawBody = StringBuilder()
             var streamDetected = false
             var doneSeen = false
+            var finishReason: String? = null
             InputStreamReader(connection.inputStream, Charsets.UTF_8).buffered().use { reader ->
                 reader.forEachLine { line ->
                     if (cancelled) throw StreamCancelledException()
@@ -525,6 +620,8 @@ class CloudLlmEngine(
                     if (trimmed.isEmpty()) return@forEachLine
                     if (trimmed.startsWith("data:")) {
                         streamDetected = true
+                        SseParser.parseFinishReason(trimmed.removePrefix("data:").trim())
+                            ?.let { finishReason = it }
                         when (val event = SseParser.parseLine(trimmed)) {
                             is SseParser.Event.Delta -> {
                                 text.append(event.text)
@@ -543,13 +640,14 @@ class CloudLlmEngine(
             if (cancelled) return AttemptResult.Cancelled
             if (!streamDetected) {
                 // Endpoint ignorerede stream=true og returnerede ét JSON-svar.
+                finishReason = SseParser.parseFinishReason(rawBody.toString()) ?: finishReason
                 val content = SseParser.parseSingleResponse(rawBody.toString())
                 if (content != null) {
                     text.append(content)
                     onDelta(content)
                 }
             }
-            return AttemptResult.Success(text.toString())
+            return AttemptResult.Success(text.toString(), finishReason)
         } catch (_: StreamCancelledException) {
             return AttemptResult.Cancelled
         } catch (e: ProviderStreamException) {

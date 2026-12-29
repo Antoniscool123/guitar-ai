@@ -46,7 +46,8 @@ data class Exercise(
     val startBpm: Int,
     val targetBpm: Int,
     val description: String,
-    val notes: List<NoteEvent>
+    val notes: List<NoteEvent>,
+    val coachNote: String = "" // kort AI-coaching-note (kun AI-genererede øvelser)
 ) {
     val totalBeats: Float get() =
         notes.maxOfOrNull { it.beat + it.durationBeats } ?: 0f
