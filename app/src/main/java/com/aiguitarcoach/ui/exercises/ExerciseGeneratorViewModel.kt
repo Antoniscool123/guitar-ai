@@ -188,9 +188,3 @@ class ExerciseGeneratorViewModel(private val container: AppContainer) : ViewMode
     }
 }
 
-/** Fejl-nøgle der oversættes i UI'et (så ViewModel'en ikke behøver Context). */
-const val GENERATOR_ERROR_NO_KEY = "NO_KEY"
-
-object GeneratorStrings {
-    const val NO_KEY_RES = R.string.gen_error_no_key
-}
