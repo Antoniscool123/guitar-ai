@@ -453,7 +453,7 @@ private fun SessionCompleteSheet(
                     AnimatedStatTile(stringResource(R.string.stat_achieved_bpm), session.achievedBpm.toFloat(), Modifier.weight(1f)) { "${it.toInt()}" }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AnimatedStatTile(stringResource(R.string.stat_accuracy), session.accuracyPct, Modifier.weight(1f)) { "${it.toInt()}%" }
+                    AnimatedStatTile(stringResource(R.string.stat_accuracy), session.accuracyPct.toFloat(), Modifier.weight(1f)) { "${it.toInt()}%" }
                     StatTile(stringResource(R.string.stat_timing), timingText(session.avgTimingMs, session.timingBias), Modifier.weight(1f))
                 }
             }
