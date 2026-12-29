@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
-import java.io.HttpURLConnection
+import java.net.HttpURLConnection
 import java.net.URL
 
 /**

@@ -25,7 +25,7 @@ object PromptBuilder {
             "If data is missing, say so honestly and give one general tip."
 
     fun systemPrompt(language: CoachLanguage): String =
-        if (language == CoachLanguage.ENGGLISH) SYSTEM_PROMPT_EN else SYSTEM_PROMPT_DA
+        if (language == CoachLanguage.ENGLISH) SYSTEM_PROMPT_EN else SYSTEM_PROMPT_DA
 
     /** Kompakt session-JSON (≤ ~400 tegn) — sendes ALDRIG med rå lyd. */
     fun payloadJson(payload: CoachPayload): String {

@@ -236,9 +236,10 @@ fun PracticeScreen(
                             .padding(horizontal = spacing.screenHorizontal),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        if (state.levelDb > state.settings.noiseGateDb && state.lastPitchLabel != null) {
+                        val pitchLabel = state.lastPitchLabel
+                        if (state.levelDb > state.settings.noiseGateDb && pitchLabel != null) {
                             StatusPill(
-                                text = stringResource(R.string.practice_hears, state.lastPitchLabel, state.lastConfidencePct),
+                                text = stringResource(R.string.practice_hears, pitchLabel, state.lastConfidencePct),
                                 status = if (state.lastConfidencePct >= 80) StatusKind.HIT else StatusKind.WARN
                             )
                         } else {

@@ -39,8 +39,8 @@ fun AiGlowCard(
         val alpha by transition.animateFloat(
             initialValue = 0.4f,
             targetValue = 0.9f,
-            animationSpec = infiniteRepeatable(
-                animationSpec = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            animation = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "ai_glow_alpha"

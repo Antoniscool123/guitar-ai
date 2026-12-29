@@ -2,7 +2,7 @@ package com.aiguitarcoach.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.State
+import androidx.compose.runtime.State
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -60,7 +60,7 @@ fun AiSparkIcon(
     val scaleState: State<Float>? = transition?.animateFloat(
         initialValue = 1.0f,
         targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
+        animation = infiniteRepeatable(
             animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
@@ -70,7 +70,7 @@ fun AiSparkIcon(
     val rotationState: State<Float>? = transition?.animateFloat(
         initialValue = -5f,
         targetValue = 5f,
-        animationSpec = infiniteRepeatable(
+        animation = infiniteRepeatable(
             animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
@@ -80,7 +80,7 @@ fun AiSparkIcon(
     val glowAlphaState: State<Float>? = transition?.animateFloat(
         initialValue = 0.22f,
         targetValue = 0.48f,
-        animationSpec = infiniteRepeatable(
+        animation = infiniteRepeatable(
             animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),

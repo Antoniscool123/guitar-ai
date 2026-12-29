@@ -72,7 +72,7 @@ fun ProgressChartCanvas(
                     val minV = values.minOrNull() ?: 0
                     val maxV = values.maxOrNull() ?: 1
                     val range = maxOf(1, maxV - minV)
-                    val padV = (range * 0.18f).coerceAtLeast(4)
+                    val padV = (range * 0.18f).coerceAtLeast(4f)
 
                     fun yFor(v: Int): Float {
                         val fraction = (v - (minV - padV)).toFloat() / (range + padV * 2)

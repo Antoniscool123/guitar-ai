@@ -53,9 +53,9 @@ object NativeLlamaBridge {
         if (!available) 0.0 else nativeTokensPerSecond()
 
     // Holder så JNI kan kalde tilbage uden at holde Activity-reference.
-    private class TokenCallbackHolder(val onToken: (String) -> Unit) {
+    private class TokenCallbackHolder(val callback: (String) -> Unit) {
         @Suppress("unused") // kaldt fra JNI
-        fun onToken(piece: String) = onToken(piece)
+        fun onToken(piece: String) = callback(piece)
     }
 
     private external fun nativeIsAvailable(): Boolean

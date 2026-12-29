@@ -65,7 +65,7 @@ fun TabStripCanvas(
 
                 // Strengelinjer: tynd e4 → tyk E2
                 for (s in 1..6) {
-                    val thickness = (1.dp + (6 - s) * 0.28.dp).toPx()
+                    val thickness = (1.0 + (6 - s) * 0.28).dp.toPx()
                     drawLine(
                         color = colors.canvasStringLine,
                         start = Offset(gutter, yFor(s)),

@@ -372,8 +372,8 @@ private fun ThinkingDots() {
             val alpha by transition.animateFloat(
                 initialValue = 0.25f,
                 targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animationSpec = tween(durationMillis = 600, delayMillis = index * 180, easing = FastOutSlowInEasing),
+                animation = infiniteRepeatable(
+                    animation = tween(durationMillis = 600, delayMillis = index * 180, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "dot_$index"

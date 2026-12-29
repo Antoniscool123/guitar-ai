@@ -82,7 +82,7 @@ fun FretboardCanvas(
 
                 // Strenge (1=e tynd → 6=E tyk)
                 for (s in 1..6) {
-                    val thickness = (0.8.dp + (s - 1) * 0.25.dp).toPx()
+                    val thickness = (0.8 + (s - 1) * 0.25).dp.toPx()
                     drawLine(
                         color = colors.canvasStringLine,
                         start = Offset(padX, yForString(s)),

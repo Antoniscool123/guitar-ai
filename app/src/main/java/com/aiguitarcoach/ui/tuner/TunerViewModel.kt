@@ -49,6 +49,7 @@ class TunerViewModel(private val container: AppContainer) : ViewModel() {
     val state: StateFlow<TunerUiState> = _state.asStateFlow()
 
     private var yin: YinPitchDetector? = null
+    private var yinSampleRate: Int = -1
 
     init {
         viewModelScope.launch {
@@ -186,17 +187,17 @@ class TunerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setBeatsPerBar(beats: Int) {
         _state.update { it.copy(beatsPerBar = beats) }
-        if (it.metronomePlaying) restartMetronome()
+        if (_state.value.metronomePlaying) restartMetronome()
     }
 
     fun setSubdivision(sub: Subdivision) {
         _state.update { it.copy(subdivision = sub) }
-        if (it.metronomePlaying) restartMetronome()
+        if (_state.value.metronomePlaying) restartMetronome()
     }
 
     fun setSoundEnabled(enabled: Boolean) {
         _state.update { it.copy(soundEnabled = enabled) }
-        if (it.metronomePlaying) restartMetronome()
+        if (_state.value.metronomePlaying) restartMetronome()
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
