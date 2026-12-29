@@ -172,13 +172,23 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     private fun buildDebugLine(tps: Double, usedFallback: Boolean, settings: AppSettings): String {
-        val tpsText = if (tps > 0) String.format(Locale("da", "DK"), "%.1f", tps).replace(".", ",") else "—"
+        val da = Locale("da", "DK")
+        fun fmt(v: Double): String = String.format(da, "%.1f", v).replace(".", ",")
+        val tpsText = if (tps > 0) fmt(tps) else "—"
         val ramText = try {
             val info = container.modelManager.deviceInfo()
-            String.format(Locale("da", "DK"), "%.1f", info.availableRamGb).replace(".", ",") + " GB RAM"
+            fmt(info.availableRamGb) + " GB RAM"
         } catch (_: Exception) { "— GB RAM" }
         val mode = if (usedFallback) "basis" else "llama.cpp"
-        return "$tpsText tok/s · $ramText · ${settings.contextSize} ctx · $mode"
+        val base = "$tpsText tok/s · $ramText · ${settings.contextSize} ctx · $mode"
+        // Hastighedsdetaljer fra seneste native generering (TTFT + prefill-hastighed).
+        val stats = if (usedFallback) null else try {
+            container.localLlmEngine.runtimeStats()
+        } catch (_: Exception) { null }
+        val speed = if (stats != null && (stats.ttftMs > 0 || stats.prefillTokensPerSec > 0)) {
+            " · TTFT ${fmt(stats.ttftMs / 1000.0)}s · prefill ${fmt(stats.prefillTokensPerSec)} tok/s"
+        } else ""
+        return base + speed
     }
 
     fun stopStreaming() {

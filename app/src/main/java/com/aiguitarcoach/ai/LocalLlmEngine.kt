@@ -47,8 +47,8 @@ class LocalLlmEngine(
             if (!NativeLlamaBridge.isAvailable()) {
                 return@withContext Result.failure(IllegalStateException("Native bibliotek libguitar_llm.so ikke tilgængelig"))
             }
-            val threads = if (settings.cpuThreads <= 0) Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
-            else settings.cpuThreads.coerceIn(1, 8)
+            // 0 = auto: native vælger performance-kerner til decode + alle kerner til prefill.
+            val threads = settings.cpuThreads.coerceIn(0, 16)
             val code = NativeLlamaBridge.loadModel(path, settings.contextSize, threads)
             if (code != 0) {
                 Result.failure(IllegalStateException("llama.cpp afviste modellen (kode $code)."))
@@ -81,11 +81,26 @@ class LocalLlmEngine(
                 val startedAt = System.currentTimeMillis()
                 val builder = StringBuilder()
                 var tokenCount = 0
+                // Buffer små stykker og send videre til UI ved linjeskift / ≥96 tegn /
+                // ≥40 ms, så hurtig native streaming ikke recomposer chat-boblen pr. token.
+                val pending = StringBuilder()
+                var lastFlushMs = System.nanoTime() / 1_000_000
                 val job = launch(Dispatchers.IO) {
                     val code = NativeLlamaBridge.generate(prompt, settings.maxTokens, settings.temperature) { piece ->
                         synchronized(builder) { builder.append(piece) }
                         tokenCount++
-                        trySend(LlmEvent.Token(piece))
+                        pending.append(piece)
+                        val nowMs = System.nanoTime() / 1_000_000
+                        if (piece.endsWith("\n") || pending.length >= 96 || nowMs - lastFlushMs >= 40) {
+                            val out = pending.toString()
+                            pending.setLength(0)
+                            lastFlushMs = nowMs
+                            if (out.isNotEmpty()) trySend(LlmEvent.Token(out))
+                        }
+                    }
+                    if (pending.isNotEmpty()) {
+                        trySend(LlmEvent.Token(pending.toString()))
+                        pending.setLength(0)
                     }
                     val full: String
                     synchronized(builder) { full = builder.toString() }
@@ -120,4 +135,6 @@ class LocalLlmEngine(
     }
 
     fun runtimeInfo(): String = NativeLlamaBridge.runtimeInfo()
+
+    fun runtimeStats(): LlmRuntimeStats? = NativeLlamaBridge.runtimeStats()
 }
