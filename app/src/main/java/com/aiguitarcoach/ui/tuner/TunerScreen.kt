@@ -4,10 +4,14 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +41,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,6 +58,9 @@ import com.aiguitarcoach.ui.components.PermissionCard
 import com.aiguitarcoach.ui.components.PitchGaugeCanvas
 import com.aiguitarcoach.ui.components.StatusKind
 import com.aiguitarcoach.ui.components.StatusPill
+import com.aiguitarcoach.ui.components.LiquidGlassChip
+import com.aiguitarcoach.ui.components.glassPressScale
+import com.aiguitarcoach.ui.components.glassSpecularBorder
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 import com.aiguitarcoach.ui.theme.tabularStyle
@@ -89,7 +98,6 @@ fun TunerScreen(viewModel: TunerViewModel, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(scheme.background)
             .verticalScroll(rememberScrollState())
             .padding(bottom = spacing.listBottomClearance)
     ) {
@@ -103,12 +111,22 @@ fun TunerScreen(viewModel: TunerViewModel, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Surface(
-                shape = GuitarShapes.Pill,
-                color = scheme.surfaceContainerHigh,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = BorderStroke(1.dp, scheme.outlineVariant)
+            Box(
+                modifier = Modifier
+                    .clip(GuitarShapes.Pill)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                scheme.surfaceContainerHigh.copy(alpha = if (GuitarTheme.colors.isDark) 0.85f else 0.9f),
+                                scheme.surfaceContainerHigh.copy(alpha = if (GuitarTheme.colors.isDark) 0.62f else 0.72f)
+                            )
+                        )
+                    )
+                    .glassSpecularBorder(
+                        24.dp,
+                        Color.White.copy(alpha = if (GuitarTheme.colors.isDark) 0.24f else 0.5f),
+                        scheme.outlineVariant.copy(alpha = 0.55f)
+                    )
             ) {
                 Row(modifier = Modifier.padding(4.dp)) {
                     SegmentItem(
@@ -143,19 +161,35 @@ fun TunerScreen(viewModel: TunerViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun SegmentItem(label: String, selected: Boolean, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val pressSource = remember { MutableInteractionSource() }
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.secondaryContainer else Color.Transparent,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "segment_container"
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "segment_content"
+    )
     Box(
         modifier = Modifier
             .height(40.dp)
+            .glassPressScale(pressSource, pressedScale = 0.95f)
             .clip(GuitarShapes.Pill)
-            .background(if (selected) scheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable { onClick() }
+            .background(
+                Brush.verticalGradient(
+                    listOf(container, container.copy(alpha = container.alpha * 0.85f))
+                )
+            )
+            .clickable(interactionSource = pressSource, indication = null) { onClick() }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            color = content,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -227,17 +261,19 @@ private fun TunerContent(state: TunerUiState, viewModel: TunerViewModel) {
             stringLabels.forEach { (string, label) ->
                 val isLockedString = state.lockedString == string
                 val isNearest = state.nearestString == string
+                val chipSource = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .size(48.dp)
+                        .glassPressScale(chipSource, pressedScale = 0.93f)
                         .clip(CircleShape)
                         .background(if (isNearest || isLockedString) colors.statusHitContainer else scheme.surfaceContainerHigh)
                         .border(
                             BorderStroke(1.5.dp, if (isNearest || isLockedString) colors.statusHit else scheme.outlineVariant),
                             CircleShape
                         )
-                        .clickable { viewModel.lockString(string) },
+                        .clickable(interactionSource = chipSource, indication = null) { viewModel.lockString(string) },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -266,7 +302,7 @@ private fun TunerContent(state: TunerUiState, viewModel: TunerViewModel) {
                             .fillMaxWidth(fraction)
                             .height(8.dp)
                             .clip(GuitarShapes.Pill)
-                            .background(colors.aiGradient[1])
+                            .background(Brush.horizontalGradient(colors.aiGradient))
                     )
                 }
                 // Gate-markør placeret efter noiseGateDb-skalaen
@@ -291,23 +327,5 @@ private fun TunerContent(state: TunerUiState, viewModel: TunerViewModel) {
 
 @Composable
 private fun PresetChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .height(38.dp)
-            .clip(GuitarShapes.Pill)
-            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh)
-            .border(BorderStroke(1.dp, if (selected) androidx.compose.ui.graphics.Color.Transparent else scheme.outlineVariant), GuitarShapes.Pill)
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    LiquidGlassChip(label = label, selected = selected, onClick = onClick)
 }

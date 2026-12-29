@@ -46,12 +46,10 @@ fun TabStripCanvas(
     val textMeasurer = rememberTextMeasurer()
     val labelStyle: TextStyle = tabularStyle(MaterialTheme.typography.labelSmall)
 
-    Surface(
+    LiquidGlassCard(
         modifier = modifier.fillMaxWidth(),
         shape = GuitarShapes.Card,
-        color = scheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        cornerRadius = 24.dp
     ) {
         Box(modifier = Modifier.height(172.dp)) {
             Canvas(modifier = Modifier.fillMaxWidth().height(172.dp)) {
@@ -91,6 +89,28 @@ fun TabStripCanvas(
                             strokeWidth = 1.dp.toPx()
                         )
                     }
+                }
+
+                // Loop-område: subtil gradient over aktuel takt (4 beats)
+                val loopStartX = xFor(kotlin.math.floor(currentBeat / 4f) * 4f)
+                val loopEndX = xFor(kotlin.math.floor(currentBeat / 4f) * 4f + 4f)
+                val washLeft = maxOf(loopStartX, gutter)
+                val washRight = minOf(loopEndX, size.width - 8.dp.toPx())
+                if (washRight > washLeft) {
+                    val washColor = colors.aiGradient[1]
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                washColor.copy(alpha = 0.0f),
+                                washColor.copy(alpha = 0.07f),
+                                washColor.copy(alpha = 0.0f)
+                            ),
+                            startX = washLeft,
+                            endX = washRight
+                        ),
+                        topLeft = Offset(washLeft, padV),
+                        size = Size(washRight - washLeft, size.height - padV * 2)
+                    )
                 }
 
                 // Playhead: lodret gradient + blødt radialt wash
@@ -155,6 +175,19 @@ fun TabStripCanvas(
                         NoteVisualState.MISS -> colors.statusMiss
                     }
                     val topLeft = Offset(x - capsuleW / 2, y - capsuleH / 2)
+                    if (state != NoteVisualState.UPCOMING) {
+                        val haloAlpha = if (state == NoteVisualState.ACTIVE) 0.22f else 0.15f
+                        drawCircle(
+                            color = strokeColor.copy(alpha = haloAlpha),
+                            radius = 19.dp.toPx(),
+                            center = Offset(x, y)
+                        )
+                        drawCircle(
+                            color = strokeColor.copy(alpha = haloAlpha * 1.4f),
+                            radius = 13.dp.toPx(),
+                            center = Offset(x, y)
+                        )
+                    }
                     drawRoundRect(
                         color = fill,
                         topLeft = topLeft,

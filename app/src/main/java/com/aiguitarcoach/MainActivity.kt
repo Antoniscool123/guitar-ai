@@ -5,6 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +28,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aiguitarcoach.data.Exercise
 import com.aiguitarcoach.ui.appViewModel
+import com.aiguitarcoach.ui.components.AmbientGlassBackdrop
 import com.aiguitarcoach.ui.coach.CoachScreen
 import com.aiguitarcoach.ui.coach.CoachViewModel
 import com.aiguitarcoach.ui.exercises.ExerciseGeneratorViewModel
@@ -105,10 +112,42 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
+                    // Levende atmosfærisk baggrund under alle skærme (Liquid Glass).
+                    AmbientGlassBackdrop(
+                        activeTabIndex = (if (isMainVisible) currentMain else lastMainDestination).ordinal
+                    )
                     NavHost(
                         navController = navController,
                         startDestination = MainNavDestination.COACH.route,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        enterTransition = {
+                            fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                                slideInVertically(
+                                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                                    initialOffsetY = { it / 24 }
+                                )
+                        },
+                        exitTransition = {
+                            fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(
+                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                    targetOffsetY = { -it / 24 }
+                                )
+                        },
+                        popEnterTransition = {
+                            fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                                slideInVertically(
+                                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                                    initialOffsetY = { it / 24 }
+                                )
+                        },
+                        popExitTransition = {
+                            fadeOut(animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                                slideOutVertically(
+                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                    targetOffsetY = { -it / 24 }
+                                )
+                        }
                     ) {
                         composable(MainNavDestination.COACH.route) {
                             CoachScreen(

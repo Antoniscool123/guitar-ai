@@ -42,6 +42,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,6 +68,7 @@ import com.aiguitarcoach.ui.components.FretboardCanvas
 import com.aiguitarcoach.ui.components.PermissionCard
 import com.aiguitarcoach.ui.components.StatusKind
 import com.aiguitarcoach.ui.components.StatusPill
+import com.aiguitarcoach.ui.components.LiquidGlassCard
 import com.aiguitarcoach.ui.components.TabStripCanvas
 import com.aiguitarcoach.ui.components.TonalPillButton
 import com.aiguitarcoach.ui.exercises.ExerciseGeneratorSheet
@@ -119,7 +123,7 @@ fun PracticeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(scheme.background)) {
+    Box(modifier = modifier.fillMaxSize()) {
         if (state.mode == PracticeMode.LIBRARY) {
             PracticeLibraryContent(
                 exercises = state.exercises,
@@ -345,12 +349,10 @@ private fun MetricTile(
     onPlus: (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
-    androidx.compose.material3.Surface(
+    LiquidGlassCard(
         modifier = modifier,
         shape = GuitarShapes.MetricTile,
-        color = scheme.surfaceContainerHigh,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        cornerRadius = 18.dp
     ) {
         Box(modifier = Modifier.padding(12.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -417,7 +419,7 @@ private fun SessionCompleteSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = GuitarShapes.BottomSheet,
-        containerColor = scheme.surfaceContainer
+        containerColor = scheme.surfaceContainer.copy(alpha = 0.97f)
     ) {
         Column(
             modifier = Modifier
@@ -447,11 +449,11 @@ private fun SessionCompleteSheet(
             // 2×2 stat-grid
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(stringResource(R.string.stat_target_bpm), "${session.targetBpm}", Modifier.weight(1f))
-                    StatTile(stringResource(R.string.stat_achieved_bpm), "${session.achievedBpm}", Modifier.weight(1f))
+                    AnimatedStatTile(stringResource(R.string.stat_target_bpm), session.targetBpm.toFloat(), Modifier.weight(1f)) { "${it.toInt()}" }
+                    AnimatedStatTile(stringResource(R.string.stat_achieved_bpm), session.achievedBpm.toFloat(), Modifier.weight(1f)) { "${it.toInt()}" }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(stringResource(R.string.stat_accuracy), "${session.accuracyPct.toInt()}%", Modifier.weight(1f))
+                    AnimatedStatTile(stringResource(R.string.stat_accuracy), session.accuracyPct.toFloat(), Modifier.weight(1f)) { "${it.toInt()}%" }
                     StatTile(stringResource(R.string.stat_timing), timingText(session.avgTimingMs, session.timingBias), Modifier.weight(1f))
                 }
             }
@@ -488,17 +490,37 @@ private fun SessionCompleteSheet(
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    androidx.compose.material3.Surface(
+    LiquidGlassCard(
         modifier = modifier,
         shape = GuitarShapes.MetricTile,
-        color = scheme.surfaceContainerHigh,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(14.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column {
             Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1)
             Spacer(modifier = Modifier.height(4.dp))
             Text(value, style = tabularStyle(MaterialTheme.typography.headlineSmall), color = scheme.onSurface, maxLines = 1)
         }
     }
+}
+
+/** Resultat-flise med blødt optællende tal (fjeder mod målværdien ved visning). */
+@Composable
+private fun AnimatedStatTile(
+    label: String,
+    targetValue: Float,
+    modifier: Modifier = Modifier,
+    format: (Float) -> String
+) {
+    val animated = remember { Animatable(0f) }
+    LaunchedEffect(targetValue) {
+        animated.animateTo(
+            targetValue = targetValue,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessLow
+            )
+        )
+    }
+    StatTile(label = label, value = format(animated.value), modifier = modifier)
 }

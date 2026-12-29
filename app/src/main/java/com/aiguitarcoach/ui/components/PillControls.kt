@@ -12,15 +12,18 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,16 +49,30 @@ fun StatusPill(
         StatusKind.MISS -> colors.statusMiss
         StatusKind.NEUTRAL -> scheme.onSurfaceVariant
     }
+    val pressSource = remember { MutableInteractionSource() }
+    val glassAlphaTop = if (colors.isDark) 0.85f else 0.9f
+    val glassAlphaBottom = if (colors.isDark) 0.62f else 0.7f
+    val borderDark = if (glowWhenHit && status == StatusKind.HIT) colors.statusHit
+        else scheme.outlineVariant.copy(alpha = 0.6f)
+    val borderLight = Color.White.copy(alpha = if (colors.isDark) 0.2f else 0.45f)
     var rowModifier = modifier
         .height(30.dp)
         .clip(GuitarShapes.Pill)
-        .background(scheme.surfaceContainerHigh)
-        .border(
-            BorderStroke(1.dp, if (glowWhenHit && status == StatusKind.HIT) colors.statusHit else scheme.outlineVariant),
-            GuitarShapes.Pill
+        .background(
+            Brush.verticalGradient(
+                listOf(
+                    scheme.surfaceContainerHigh.copy(alpha = glassAlphaTop),
+                    scheme.surfaceContainerHigh.copy(alpha = glassAlphaBottom)
+                )
+            )
         )
+        .glassSpecularBorder(15.dp, borderLight, borderDark)
         .padding(horizontal = 12.dp)
-    if (onClick != null) rowModifier = rowModifier.clickable { onClick() }
+    if (onClick != null) {
+        rowModifier = rowModifier
+            .glassPressScale(pressSource, pressedScale = 0.95f)
+            .clickable(interactionSource = pressSource, indication = null) { onClick() }
+    }
 
     Row(
         modifier = rowModifier,
@@ -80,7 +97,7 @@ fun StatusPill(
 
 enum class StatusKind { HIT, WARN, MISS, NEUTRAL }
 
-/** Primær/sekundær knap-pille, min. 48dp touch-target. */
+/** Primær/sekundær knap-pille, min. 48dp touch-target (Liquid Glass). */
 @Composable
 fun TonalPillButton(
     text: String,
@@ -89,38 +106,16 @@ fun TonalPillButton(
     visual: PillVisual = PillVisual.PRIMARY,
     enabled: Boolean = true
 ) {
-    val colors = GuitarTheme.colors
-    val scheme = MaterialTheme.colorScheme
-    val (container, content) = when (visual) {
-        PillVisual.PRIMARY -> scheme.primary to scheme.onPrimary
-        PillVisual.SECONDARY -> scheme.surfaceContainerHigh to scheme.onSurface
-        PillVisual.DESTRUCTIVE -> colors.statusMissContainer to colors.statusMiss
-    }
-    Button(
+    LiquidGlassButton(
+        text = text,
         onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.defaultMinSize(minHeight = 48.dp),
-        shape = GuitarShapes.Pill,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = container,
-            contentColor = content,
-            disabledContainerColor = scheme.surfaceContainerHigh,
-            disabledContentColor = scheme.onSurfaceVariant
-        ),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        border = if (visual == PillVisual.SECONDARY) BorderStroke(1.dp, scheme.outlineVariant) else null,
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+        modifier = modifier,
+        visual = visual,
+        enabled = enabled
+    )
 }
 
-/** Filter-chip: 38dp visuel pille inde i 48dp touch-target (LazyRow af caller). */
+/** Filter-chip: 38dp visuel pille inde i 48dp touch-target (Liquid Glass). */
 @Composable
 fun FilterChipPill(
     label: String,
@@ -128,35 +123,10 @@ fun FilterChipPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val container = if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh
-    val content = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant
-    Box(
+    LiquidGlassChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
         modifier = modifier
-            .defaultMinSize(minHeight = 48.dp, minWidth = 48.dp)
-            .clickable { onClick() }
-            .padding(horizontal = 4.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .height(38.dp)
-                .clip(GuitarShapes.Pill)
-                .background(container)
-                .border(
-                    BorderStroke(1.dp, if (selected) Color.Transparent else scheme.outlineVariant),
-                    GuitarShapes.Pill
-                )
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
+    )
 }
