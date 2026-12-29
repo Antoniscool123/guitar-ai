@@ -42,8 +42,8 @@ object PromptBuilder {
             .put("exercise", payload.exercise)
             .put("target_bpm", payload.targetBpm)
             .put("achieved_bpm", payload.achievedBpm)
-            .put("accuracy_pct", payload.accuracyPct)
-            .put("avg_timing_ms", payload.avgTimingMs)
+            .put("accuracy_pct", payload.accuracyPct.toInt())
+            .put("avg_timing_ms", payload.avgTimingMs.toInt())
             .put("timing_bias", payload.timingBias)
             .put("weak_transitions", weak)
             .put("pitch_note", payload.pitchNote)
@@ -75,9 +75,10 @@ object PromptBuilder {
         val messages = mutableListOf<Pair<String, String>>()
         messages.add("system" to systemPrompt(language))
         if (recentSessions.isNotEmpty()) {
+            // Kompakt linjeformat (færre tokens = lavere TTFT): "- Em 92/100bpm 92% tidlig -18ms"
             val summary = recentSessions.take(5).joinToString("\n") { s ->
-                "- ${s.exerciseTitle}: ${s.achievedBpm}/${s.targetBpm} BPM, " +
-                    "${s.accuracyPct.toInt()}% nøjagtighed, timing ${s.avgTimingMs.toInt()} ms (${biasDa(s)})"
+                "- ${s.exerciseTitle} ${s.achievedBpm}/${s.targetBpm}bpm " +
+                    "${s.accuracyPct.toInt()}% ${biasDa(s)} ${s.avgTimingMs.toInt()}ms"
             }
             messages.add("system" to "Seneste sessioner:\n$summary")
         }

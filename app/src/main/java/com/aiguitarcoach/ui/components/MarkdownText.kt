@@ -12,8 +12,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -34,7 +36,7 @@ import com.aiguitarcoach.ui.theme.tabularStyle
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier = modifier) {
-        val blocks = splitBlocks(text)
+        val blocks = remember(text) { splitBlocks(text) }
         blocks.forEach { block ->
             when {
                 block.startsWith("```") -> {
@@ -62,7 +64,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                             Row(modifier = Modifier.padding(vertical = 2.dp)) {
                                 Text("•  ", style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
                                 Text(
-                                    text = inlineMarkdown(line.trimStart().trimStart('-', '*', ' ')),
+                                    text = rememberInlineMarkdown(line.trimStart().trimStart('-', '*', ' ')),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = scheme.onSurface
                                 )
@@ -81,7 +83,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                                     color = scheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = inlineMarkdown(match.groupValues[2]),
+                                    text = rememberInlineMarkdown(match.groupValues[2]),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = scheme.onSurface
                                 )
@@ -91,7 +93,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                 }
                 else -> {
                     Text(
-                        text = inlineMarkdown(block),
+                        text = rememberInlineMarkdown(block),
                         style = MaterialTheme.typography.bodyLarge,
                         color = scheme.onSurface,
                         modifier = Modifier.padding(vertical = 2.dp)
@@ -102,9 +104,15 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Inline-parser: **bold** og `code`. */
+/** Memoiseret inline-formatering: genparser kun når linjen (eller kodefarven) ændrer sig. */
 @Composable
-private fun inlineMarkdown(input: String): AnnotatedString = buildAnnotatedString {
+private fun rememberInlineMarkdown(input: String): AnnotatedString {
+    val codeBackground = GuitarTheme.colors.canvasMeasureBar
+    return remember(input, codeBackground) { parseInline(input, codeBackground) }
+}
+
+/** Inline-parser: **bold** og `code`. Ren funktion — kan memoizeres med remember. */
+private fun parseInline(input: String, codeBackground: Color): AnnotatedString = buildAnnotatedString {
     var remaining = input
     while (remaining.isNotEmpty()) {
         val boldStart = remaining.indexOf("**")
@@ -139,7 +147,7 @@ private fun inlineMarkdown(input: String): AnnotatedString = buildAnnotatedStrin
                     withStyle(
                         SpanStyle(
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            background = GuitarTheme.colors.canvasMeasureBar
+                            background = codeBackground
                         )
                     ) {
                         append(remaining.substring(nextCode + 1, codeEnd))
