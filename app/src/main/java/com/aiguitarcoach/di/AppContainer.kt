@@ -1,7 +1,9 @@
 package com.aiguitarcoach.di
 
+import com.aiguitarcoach.ai.ApiKeyStore
+import com.aiguitarcoach.ai.CloudConfigRepository
+import com.aiguitarcoach.ai.CloudLlmEngine
 import com.aiguitarcoach.ai.CoachFallbackEngine
-import com.aiguitarcoach.ai.LocalLlmEngine
 import com.aiguitarcoach.ai.ModelManager
 import com.aiguitarcoach.audio.AudioCaptureEngine
 import com.aiguitarcoach.audio.ChordMatcher
@@ -32,5 +34,8 @@ class AppContainer(context: Context) {
     val metronomeEngine: MetronomeEngine = MetronomeEngine()
 
     val coachFallbackEngine: CoachFallbackEngine = CoachFallbackEngine()
-    val localLlmEngine: LocalLlmEngine = LocalLlmEngine(coachFallbackEngine)
+
+    private val apiKeyStore: ApiKeyStore = ApiKeyStore(appContext)
+    val cloudConfigRepository: CloudConfigRepository = CloudConfigRepository(appContext, apiKeyStore)
+    val cloudLlmEngine: CloudLlmEngine = CloudLlmEngine(cloudConfigRepository, coachFallbackEngine)
 }

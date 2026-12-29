@@ -15,15 +15,10 @@ env:
   # Pinned, mutually-consistent toolchain (mirror app/build.gradle.kts).
   SDK_PLATFORM: "android-35"
   BUILD_TOOLS: "35.0.0"
-  NDK_VERSION: "26.1.10909125"
-  CMAKE_VERSION: "3.22.1"
-  # llama.cpp is cloned at a verified rolling tag. Update deliberately.
-  LLAMA_CPP_TAG: "b3751"
-  LLAMA_CPP_CACHE: "llama-cpp-b3751"
 
 jobs:
   build:
-    name: Build arm64-v8a APK
+    name: Build APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -69,32 +64,11 @@ jobs:
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
             "platform-tools" \
             "platforms;${SDK_PLATFORM}" \
-            "build-tools;${BUILD_TOOLS}" \
-            "ndk;${NDK_VERSION}" \
-            "cmake;${CMAKE_VERSION}"
+            "build-tools;${BUILD_TOOLS}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "Installed platforms:"; ls "$SDK_ROOT/platforms"
-          echo "Installed NDK:"; ls "$SDK_ROOT/ndk"
-          echo "Installed CMake:"; ls "$SDK_ROOT/cmake"
-
-      - name: Cache llama.cpp source
-        id: llama-cache
-        uses: actions/cache@v4
-        with:
-          path: app/src/main/cpp/third_party/llama.cpp
-          key: ${{ env.LLAMA_CPP_CACHE }}
-
-      - name: Clone llama.cpp (skip on cache hit)
-        if: steps.llama-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p app/src/main/cpp/third_party
-          rm -rf app/src/main/cpp/third_party/llama.cpp
-          git clone --depth 1 --branch "${LLAMA_CPP_TAG}" \
-            https://github.com/ggml-org/llama.cpp.git \
-            app/src/main/cpp/third_party/llama.cpp
-          echo "Cloned llama.cpp @ ${LLAMA_CPP_TAG}"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -104,7 +78,7 @@ jobs:
       - name: Run unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Build debug APK (arm64-v8a)
+      - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
       - name: Build release APK if signing secrets are present
@@ -132,7 +106,7 @@ jobs:
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ai-guitar-coach-arm64-v8a-debug
+          name: ai-guitar-coach-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -141,7 +115,7 @@ jobs:
         if: ${{ env.KEYSTORE_BASE64 != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ai-guitar-coach-arm64-v8a-release
+          name: ai-guitar-coach-release
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30

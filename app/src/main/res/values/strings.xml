@@ -109,7 +109,28 @@
     <string name="progress_empty">Ingen sessioner endnu — start et pas under Øv.</string>
 
     <!-- Settings -->
-    <string name="settings_ai_model">LOKAL AI-MODEL</string>
+    <string name="settings_ai_model">Cloud-AI (coach)</string>
+    <string name="settings_cloud_connected">Sky-AI klar</string>
+    <string name="settings_cloud_offline">Basis-coach aktiv</string>
+    <string name="settings_cloud_basis_note">Uden nøgle eller ved fejl bruger coachen den indbyggede basis-coach — helt offline. Nøgler gemmes krypteret på enheden og sendes kun til den valgte udbyder.</string>
+    <string name="settings_cloud_fallback">Automatisk fallback til andre udbydere</string>
+    <string name="settings_cloud_save_key">Gem nøgle</string>
+    <string name="settings_cloud_remove_key">Fjern nøgle</string>
+    <string name="settings_cloud_show_key">Vis</string>
+    <string name="settings_cloud_hide_key">Skjul</string>
+    <string name="settings_cloud_key_saved">Nøgle gemt på enheden</string>
+    <string name="settings_cloud_key_none">Ingen nøgle gemt for denne udbyder</string>
+    <string name="settings_cloud_test">Test API</string>
+    <string name="settings_cloud_test_running">Tester …</string>
+    <string name="settings_cloud_test_ok">Forbindelse OK (%1$s ms)</string>
+    <string name="settings_cloud_test_fail_key">Forkert nøgle (401) — tjek at nøglen er kopieret korrekt</string>
+    <string name="settings_cloud_test_fail_credits">Ingen kreditter/kvote tilbage (402) hos denne udbyder</string>
+    <string name="settings_cloud_test_fail_rate">Rate-limit (429) — prøv igen om lidt</string>
+    <string name="settings_cloud_test_fail_generic">Fejl fra udbyderen (HTTP %1$d)</string>
+    <string name="settings_cloud_test_fail_network">Ingen forbindelse — tjek netværk og indstillinger</string>
+    <string name="settings_cloud_usage_title">Dagens forbrug (estimeret)</string>
+    <string name="settings_cloud_usage_line">%1$d kald · ~%2$d ind-tokens · ~%3$d ud-tokens</string>
+    <string name="settings_cloud_usage_reset">Nulstil dagens forbrug</string>
     <string name="settings_coach_lang">COACH &amp; SPROG</string>
     <string name="settings_audio">LYD &amp; MIKROFON</string>
     <string name="settings_appearance">UDSEENDE &amp; FEEDBACK</string>

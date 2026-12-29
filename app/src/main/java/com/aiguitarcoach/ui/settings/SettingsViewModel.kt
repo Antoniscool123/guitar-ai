@@ -1,43 +1,45 @@
 package com.aiguitarcoach.ui.settings
 
 import android.content.Context
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.aiguitarcoach.ai.DeviceInfo
-import com.aiguitarcoach.ai.DownloadState
-import com.aiguitarcoach.ai.ModelDownloadService
-import com.aiguitarcoach.ai.ModelFileInfo
+import com.aiguitarcoach.R
+import com.aiguitarcoach.ai.CloudProviderPreset
+import com.aiguitarcoach.ai.CloudTestResult
+import com.aiguitarcoach.ai.ProviderUiConfig
+import com.aiguitarcoach.ai.ProviderUsage
 import com.aiguitarcoach.data.AppSettings
 import com.aiguitarcoach.di.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
-    val deviceInfo: DeviceInfo? = null,
-    val recommendedTier: String = "",
-    val models: List<ModelFileInfo> = emptyList(),
-    val loadedModelName: String? = null,
-    val statusMessage: String? = null,
-    val isWorking: Boolean = false,
-    val downloadUrl: String = "",
-    val downloadProgress: Float = 0f,
-    val downloadBytes: Long = 0L,
-    val downloadTotal: Long = 0L,
-    val isDownloading: Boolean = false,
-    val downloadError: String? = null,
-    val downloadPaused: Boolean = false,
     val advancedExpanded: Boolean = false,
-    val showUrlSection: Boolean = false,
-    val levelDb: Double = -120.0
+    val levelDb: Double = -120.0,
+    // Cloud-AI
+    val cloudPrimaryId: String = CloudProviderPreset.GEMINI.id,
+    val cloudFallbackEnabled: Boolean = true,
+    val cloudConfigs: Map<String, ProviderUiConfig> = emptyMap(),
+    val cloudHasKeys: Set<String> = emptySet(),
+    val cloudUsage: Map<String, ProviderUsage> = emptyMap(),
+    val cloudLabel: String? = null,
+    val cloudReady: Boolean = false,
+    val cloudApiKeyInput: String = "",
+    val cloudShowKey: Boolean = false,
+    val cloudModelDraft: String = "",
+    val cloudBaseUrlDraft: String = "",
+    val cloudAccountDraft: String = "",
+    val cloudTestRunning: Boolean = false,
+    val cloudTestMessage: String? = null,
+    val cloudTestOk: Boolean = false
 )
 
 class SettingsViewModel(
@@ -49,6 +51,8 @@ class SettingsViewModel(
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     private var meterJob: Job? = null
+    private var saveJob: Job? = null
+    private var draftsLoadedFor: String? = null
 
     init {
         viewModelScope.launch {
@@ -57,36 +61,38 @@ class SettingsViewModel(
             }
         }
         viewModelScope.launch {
-            container.localLlmEngine.loadedModelName.collect { name ->
-                _state.update { it.copy(loadedModelName = name) }
-            }
-        }
-        viewModelScope.launch { DownloadState.progress.collect { _state.update { s -> s.copy(downloadProgress = it) } } }
-        viewModelScope.launch { DownloadState.bytesDownloaded.collect { _state.update { s -> s.copy(downloadBytes = it) } } }
-        viewModelScope.launch { DownloadState.totalBytes.collect { _state.update { s -> s.copy(downloadTotal = it) } } }
-        viewModelScope.launch { DownloadState.isDownloading.collect { _state.update { s -> s.copy(isDownloading = it) } } }
-        viewModelScope.launch {
-            DownloadState.error.collect { err -> if (err != null) _state.update { it.copy(downloadError = err) } }
-        }
-        viewModelScope.launch {
-            DownloadState.completedFile.collect { path ->
-                if (path != null) {
-                    onDownloadCompleted(path)
+            container.cloudConfigRepository.state.collect { cloud ->
+                _state.update { current ->
+                    val next = current.copy(
+                        cloudPrimaryId = cloud.primaryProviderId,
+                        cloudFallbackEnabled = cloud.fallbackEnabled,
+                        cloudConfigs = cloud.configs,
+                        cloudHasKeys = cloud.hasKeys,
+                        cloudUsage = cloud.usage
+                    )
+                    // Udarbejdede tekstfelter genindlæses kun ved provider-skift,
+                    // så igangværende indtastning ikke overskrives af flow-emissioner.
+                    if (draftsLoadedFor != cloud.primaryProviderId) {
+                        draftsLoadedFor = cloud.primaryProviderId
+                        val cfg = cloud.configs[cloud.primaryProviderId] ?: ProviderUiConfig()
+                        next.copy(
+                            cloudModelDraft = cfg.model,
+                            cloudBaseUrlDraft = cfg.baseUrl,
+                            cloudAccountDraft = cfg.accountId,
+                            cloudApiKeyInput = "",
+                            cloudTestMessage = null,
+                            cloudTestOk = false
+                        )
+                    } else {
+                        next
+                    }
                 }
             }
         }
-        refreshDevice()
-    }
-
-    fun refreshDevice() {
-        val info = container.modelManager.deviceInfo()
-        val models = container.modelManager.listModels()
-        _state.update {
-            it.copy(
-                deviceInfo = info,
-                recommendedTier = container.modelManager.recommendedTier(),
-                models = models
-            )
+        viewModelScope.launch {
+            container.cloudLlmEngine.activeModelLabel.collect { label ->
+                _state.update { it.copy(cloudLabel = label, cloudReady = label != null) }
+            }
         }
     }
 
@@ -124,134 +130,119 @@ class SettingsViewModel(
     fun setSensitivity(value: Float) = updateSettings { it.copy(inputSensitivity = value) }
     fun setLatency(ms: Int) = updateSettings { it.copy(latencyCalibrationMs = ms) }
     fun setHaptics(enabled: Boolean) = updateSettings { it.copy(hapticsEnabled = enabled) }
-    fun setCpuThreads(threads: Int) = updateSettings { it.copy(cpuThreads = threads) }
-    fun setContextSize(size: Int) = updateSettings { it.copy(contextSize = size) }
     fun setTemperature(temp: Float) = updateSettings { it.copy(temperature = temp) }
     fun setMaxTokens(tokens: Int) = updateSettings { it.copy(maxTokens = tokens) }
 
     fun toggleAdvanced() = _state.update { it.copy(advancedExpanded = !it.advancedExpanded) }
-    fun toggleUrlSection() = _state.update { it.copy(showUrlSection = !it.showUrlSection) }
-    fun onDownloadUrlChange(url: String) = _state.update { it.copy(downloadUrl = url) }
-    fun clearStatus() = _state.update { it.copy(statusMessage = null) }
 
-    // ---------- Model ----------
+    // ---------- Cloud-AI ----------
 
-    fun importGguf(uri: Uri) {
+    fun selectProvider(providerId: String) {
+        if (providerId == _state.value.cloudPrimaryId) return
+        viewModelScope.launch { container.cloudConfigRepository.setPrimaryProvider(providerId) }
+    }
+
+    fun setCloudFallback(enabled: Boolean) {
+        viewModelScope.launch { container.cloudConfigRepository.setFallbackEnabled(enabled) }
+    }
+
+    fun onCloudApiKeyInputChange(value: String) = _state.update { it.copy(cloudApiKeyInput = value) }
+
+    fun toggleCloudShowKey() = _state.update { it.copy(cloudShowKey = !it.cloudShowKey) }
+
+    fun saveCloudApiKey() {
+        val providerId = _state.value.cloudPrimaryId
+        val key = _state.value.cloudApiKeyInput
         viewModelScope.launch {
-            _state.update { it.copy(isWorking = true, statusMessage = "Importerer model…") }
-            try {
-                val info = withContext(Dispatchers.IO) {
-                    val displayName = queryDisplayName(uri) ?: "model.gguf"
-                    val stream = appContext.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("Kunne ikke åbne filen")
-                    container.modelManager.importFromStream(displayName, stream)
+            val ok = withContext(Dispatchers.IO) {
+                container.cloudConfigRepository.saveApiKey(providerId, key)
+            }
+            if (ok) {
+                _state.update {
+                    it.copy(
+                        cloudApiKeyInput = "",
+                        cloudTestMessage = null,
+                        cloudTestOk = false
+                    )
                 }
-                if (!info.isGguf) {
-                    _state.update {
-                        it.copy(isWorking = false, statusMessage = "Filen er ikke en gyldig .gguf-model (magic ugyldig).")
-                    }
-                    refreshDevice()
-                    return@launch
+            } else {
+                _state.update {
+                    it.copy(
+                        cloudTestMessage = appContext.getString(R.string.settings_cloud_test_fail_generic, -1),
+                        cloudTestOk = false
+                    )
                 }
-                updateSettings { it.copy(modelPath = info.path) }
-                loadModel(info.path)
-            } catch (e: Exception) {
-                _state.update { it.copy(isWorking = false, statusMessage = "Import fejlede: ${e.message}") }
             }
         }
     }
 
-    fun loadSelectedModel(path: String) {
-        updateSettings { it.copy(modelPath = path) }
-        loadModel(path)
-    }
-
-    private fun loadModel(path: String) {
+    fun removeCloudApiKey() {
+        val providerId = _state.value.cloudPrimaryId
         viewModelScope.launch {
-            _state.update { it.copy(isWorking = true) }
-            val settings = _state.value.settings
-            container.localLlmEngine.loadModel(path, settings)
-                .onSuccess {
-                    _state.update {
-                        it.copy(isWorking = false, statusMessage = "Model indlæst: ${File(path).name}")
-                    }
-                }
-                .onFailure { error ->
-                    _state.update {
-                        it.copy(isWorking = false, statusMessage = error.message ?: "Indlæsning fejlede")
-                    }
-                }
-            refreshDevice()
+            withContext(Dispatchers.IO) { container.cloudConfigRepository.removeApiKey(providerId) }
+            _state.update {
+                it.copy(cloudApiKeyInput = "", cloudTestMessage = null, cloudTestOk = false)
+            }
         }
     }
 
-    fun removeModel(path: String) {
-        viewModelScope.launch {
-            container.localLlmEngine.unloadModel()
-            container.modelManager.deleteModel(path)
-            updateSettings { it.copy(modelPath = null) }
-            _state.update { it.copy(statusMessage = "Model fjernet.") }
-            refreshDevice()
-        }
+    fun onCloudModelChange(value: String) {
+        _state.update { it.copy(cloudModelDraft = value) }
+        scheduleConfigSave()
     }
 
-    // ---------- Download via URL ----------
-
-    fun startDownload() {
-        val url = _state.value.downloadUrl.trim()
-        if (!url.startsWith("http")) {
-            _state.update { it.copy(downloadError = "Indsæt en gyldig http(s)-URL til en .gguf-fil.") }
-            return
-        }
-        DownloadState.reset()
-        val name = url.substringAfterLast('/').substringBefore('?').ifBlank { "model.gguf" }
-        _state.update { it.copy(downloadError = null, downloadPaused = false) }
-        ModelDownloadService.start(appContext, url, name)
+    fun onCloudBaseUrlChange(value: String) {
+        _state.update { it.copy(cloudBaseUrlDraft = value) }
+        scheduleConfigSave()
     }
 
-    fun pauseDownload() {
-        ModelDownloadService.pause(appContext)
-        _state.update { it.copy(downloadPaused = true) }
+    fun onCloudAccountChange(value: String) {
+        _state.update { it.copy(cloudAccountDraft = value) }
+        scheduleConfigSave()
     }
 
-    fun resumeDownload() {
-        val url = _state.value.downloadUrl.trim().ifBlank { DownloadState.currentUrl.orEmpty() }
-        if (url.isBlank()) return
-        ModelDownloadService.resume(appContext, url, url.substringAfterLast('/').ifBlank { "model.gguf" })
-        _state.update { it.copy(downloadPaused = false) }
-    }
-
-    fun cancelDownload() {
-        ModelDownloadService.cancel(appContext)
-        DownloadState.reset()
-        _state.update { it.copy(isDownloading = false, downloadProgress = 0f, downloadPaused = false) }
-    }
-
-    private fun onDownloadCompleted(path: String) {
-        val file = File(path)
-        if (!file.exists()) return
-        val valid = container.modelManager.isValidGguf(file)
-        _state.update {
-            it.copy(
-                statusMessage = if (valid) "Download færdig: ${file.name}. Tryk Indlæs model." else "Downloadet fil er ikke en gyldig .gguf.",
-                isDownloading = false
+    private fun scheduleConfigSave() {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(600)
+            val s = _state.value
+            container.cloudConfigRepository.setProviderConfig(
+                s.cloudPrimaryId,
+                ProviderUiConfig(
+                    model = s.cloudModelDraft,
+                    baseUrl = s.cloudBaseUrlDraft,
+                    accountId = s.cloudAccountDraft
+                )
             )
         }
-        if (valid) {
-            updateSettings { it.copy(modelPath = path) }
-            loadModel(path)
-        }
-        refreshDevice()
     }
 
-    private fun queryDisplayName(uri: Uri): String? {
-        return try {
-            appContext.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+    fun testCloudConnection() {
+        if (_state.value.cloudTestRunning) return
+        _state.update { it.copy(cloudTestRunning = true, cloudTestMessage = null) }
+        viewModelScope.launch {
+            val result = container.cloudLlmEngine.testConnection(_state.value.cloudPrimaryId)
+            val (message, ok) = when (result) {
+                is CloudTestResult.Ok ->
+                    appContext.getString(R.string.settings_cloud_test_ok, result.elapsedMs.toString()) to true
+                CloudTestResult.NotConfigured ->
+                    appContext.getString(R.string.settings_cloud_test_fail_network) to false
+                CloudTestResult.InvalidKey ->
+                    appContext.getString(R.string.settings_cloud_test_fail_key) to false
+                CloudTestResult.NoCredits ->
+                    appContext.getString(R.string.settings_cloud_test_fail_credits) to false
+                is CloudTestResult.RateLimited ->
+                    appContext.getString(R.string.settings_cloud_test_fail_rate) to false
+                is CloudTestResult.HttpError ->
+                    appContext.getString(R.string.settings_cloud_test_fail_generic, result.code) to false
+                is CloudTestResult.NetworkError ->
+                    appContext.getString(R.string.settings_cloud_test_fail_network) to false
             }
-        } catch (_: Exception) {
-            null
+            _state.update { it.copy(cloudTestRunning = false, cloudTestMessage = message, cloudTestOk = ok) }
         }
+    }
+
+    fun resetCloudUsage() {
+        container.cloudConfigRepository.resetUsage()
     }
 }

@@ -1,7 +1,5 @@
 package com.aiguitarcoach.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,13 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -41,9 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
+import com.aiguitarcoach.ai.CloudProviderPreset
 import com.aiguitarcoach.ai.PromptBuilder
 import com.aiguitarcoach.data.CoachLanguage
 import com.aiguitarcoach.ui.components.AiGlowCard
@@ -68,12 +69,6 @@ fun SettingsScreen(
     val scheme = MaterialTheme.colorScheme
     val colors = GuitarTheme.colors
     val settings = state.settings
-
-    val openDocumentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) viewModel.importGguf(uri)
-    }
 
     DisposableEffect(Unit) {
         viewModel.startLevelMeter()
@@ -110,132 +105,136 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = spacing.screenHorizontal),
             verticalArrangement = Arrangement.spacedBy(spacing.sectionGap)
         ) {
-            // 1) LOKAL AI-MODEL
+            // 1) CLOUD-AI
             SectionTitle(stringResource(R.string.settings_ai_model))
-            val modelActive = state.loadedModelName != null || state.isDownloading
-            AiGlowCard(isGlowing = modelActive, modifier = Modifier.fillMaxWidth()) {
+            AiGlowCard(isGlowing = state.cloudReady, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    state.deviceInfo?.let { info ->
-                        Text(
-                            text = "${stringResource(R.string.settings_ram)}: ${formatGb(info.availableRamGb)} GB " +
-                                "(${formatGb(info.totalRamGb)} GB) · ${stringResource(R.string.settings_storage)}: ${formatGb(info.freeStorageGb)} GB",
-                            style = tabularStyle(MaterialTheme.typography.bodyMedium),
-                            color = scheme.onSurface
-                        )
-                    }
+                    StatusPill(
+                        text = when {
+                            state.cloudLabel != null -> "${stringResource(R.string.settings_cloud_connected)} · ${state.cloudLabel}"
+                            else -> stringResource(R.string.settings_cloud_offline)
+                        },
+                        status = if (state.cloudLabel != null) StatusKind.HIT else StatusKind.NEUTRAL
+                    )
                     Text(
-                        text = "${stringResource(R.string.settings_recommended)}: ${state.recommendedTier}",
+                        text = stringResource(R.string.settings_cloud_basis_note),
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onSurfaceVariant
                     )
-                    StatusPill(
-                        text = when {
-                            state.loadedModelName != null -> "${stringResource(R.string.settings_loaded)} · ${state.loadedModelName}"
-                            state.isDownloading -> stringResource(R.string.settings_downloading)
-                            else -> stringResource(R.string.settings_none)
-                        },
-                        status = if (state.loadedModelName != null || state.isDownloading) StatusKind.HIT else StatusKind.NEUTRAL
+                    Text(
+                        text = "Primær udbyder",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface
                     )
-                    TonalPillButton(
-                        text = stringResource(R.string.settings_import_gguf),
-                        onClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    // Indlæste modeller
-                    state.models.forEach { model ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = GuitarShapes.MetricTile,
-                            color = scheme.surfaceContainerHigh,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(model.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        text = "${formatGb(model.sizeMb / 1024.0)} GB" + if (model.isGguf) "" else " · ugyldig .gguf",
-                                        style = tabularStyle(MaterialTheme.typography.bodySmall),
-                                        color = scheme.onSurfaceVariant
-                                    )
-                                }
-                                if (settings.modelPath == model.path) {
-                                    TonalPillButton(
-                                        text = stringResource(R.string.settings_remove),
-                                        onClick = { viewModel.removeModel(model.path) },
-                                        visual = PillVisual.DESTRUCTIVE
-                                    )
-                                } else if (model.isGguf) {
-                                    TonalPillButton(
-                                        text = stringResource(R.string.settings_load),
-                                        onClick = { viewModel.loadSelectedModel(model.path) }
-                                    )
-                                }
-                            }
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(CloudProviderPreset.entries) { preset ->
+                            SegmentChip(
+                                label = preset.displayName + if (preset.id in state.cloudHasKeys) " ✓" else "",
+                                selected = preset.id == state.cloudPrimaryId
+                            ) { viewModel.selectProvider(preset.id) }
                         }
                     }
-
-                    // URL-download (sammenfoldelig)
-                    Text(
-                        text = stringResource(R.string.settings_download_url),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = scheme.primary,
-                        modifier = Modifier
-                            .clip(GuitarShapes.Pill)
-                            .clickable { viewModel.toggleUrlSection() }
-                            .padding(vertical = 12.dp, horizontal = 4.dp)
-                    )
-                    if (state.showUrlSection) {
+                    val selectedPreset = CloudProviderPreset.byId(state.cloudPrimaryId)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = state.downloadUrl,
-                            onValueChange = viewModel::onDownloadUrlChange,
-                            label = { Text(".gguf URL") },
+                            value = state.cloudModelDraft,
+                            onValueChange = viewModel::onCloudModelChange,
+                            label = { Text("Model") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (!state.isDownloading) {
+                        OutlinedTextField(
+                            value = state.cloudBaseUrlDraft,
+                            onValueChange = viewModel::onCloudBaseUrlChange,
+                            label = { Text("Base-URL") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (selectedPreset.needsAccountId) {
+                            OutlinedTextField(
+                                value = state.cloudAccountDraft,
+                                onValueChange = viewModel::onCloudAccountChange,
+                                label = { Text("Cloudflare Account ID") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        OutlinedTextField(
+                            value = state.cloudApiKeyInput,
+                            onValueChange = viewModel::onCloudApiKeyInputChange,
+                            label = { Text("API-nøgle") },
+                            singleLine = true,
+                            visualTransformation = if (state.cloudShowKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SegmentChip(
+                                label = if (state.cloudShowKey) stringResource(R.string.settings_cloud_hide_key) else stringResource(R.string.settings_cloud_show_key),
+                                selected = state.cloudShowKey
+                            ) { viewModel.toggleCloudShowKey() }
+                            TonalPillButton(
+                                text = stringResource(R.string.settings_cloud_save_key),
+                                onClick = { viewModel.saveCloudApiKey() }
+                            )
+                            if (state.cloudPrimaryId in state.cloudHasKeys) {
                                 TonalPillButton(
-                                    text = if (state.downloadProgress > 0f) "Fortsæt" else stringResource(R.string.settings_downloading),
-                                    onClick = {
-                                        if (state.downloadProgress > 0f) viewModel.resumeDownload() else viewModel.startDownload()
-                                    }
-                                )
-                            } else if (state.downloadPaused) {
-                                TonalPillButton(text = "Fortsæt", onClick = { viewModel.resumeDownload() })
-                            } else {
-                                TonalPillButton(text = stringResource(R.string.settings_pause), onClick = { viewModel.pauseDownload() })
-                            }
-                            if (state.isDownloading || state.downloadProgress > 0f) {
-                                TonalPillButton(
-                                    text = stringResource(R.string.settings_cancel),
-                                    onClick = { viewModel.cancelDownload() },
+                                    text = stringResource(R.string.settings_cloud_remove_key),
+                                    onClick = { viewModel.removeCloudApiKey() },
                                     visual = PillVisual.DESTRUCTIVE
                                 )
                             }
                         }
-                        if (state.isDownloading || state.downloadProgress > 0f) {
-                            val pct = (state.downloadProgress * 100).toInt()
+                        Text(
+                            text = if (state.cloudPrimaryId in state.cloudHasKeys) {
+                                stringResource(R.string.settings_cloud_key_saved)
+                            } else {
+                                stringResource(R.string.settings_cloud_key_none)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                        TonalPillButton(
+                            text = if (state.cloudTestRunning) {
+                                stringResource(R.string.settings_cloud_test_running)
+                            } else {
+                                stringResource(R.string.settings_cloud_test)
+                            },
+                            onClick = { viewModel.testCloudConnection() },
+                            enabled = !state.cloudTestRunning,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        state.cloudTestMessage?.let { message ->
                             Text(
-                                text = "$pct% · ${formatMb(state.downloadBytes)} / ${formatMb(state.downloadTotal)}",
-                                style = tabularStyle(MaterialTheme.typography.labelMedium),
-                                color = scheme.onSurfaceVariant
-                            )
-                            LinearProgressIndicator(
-                                progress = { state.downloadProgress.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(GuitarShapes.Pill),
-                                color = colors.aiGradient[1],
-                                trackColor = scheme.surfaceContainerHigh
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (state.cloudTestOk) colors.statusHit else colors.statusMiss
                             )
                         }
-                        state.downloadError?.let { error ->
-                            Text(error, style = MaterialTheme.typography.bodySmall, color = colors.statusMiss)
-                        }
+                        ToggleRow(stringResource(R.string.settings_cloud_fallback), state.cloudFallbackEnabled) { viewModel.setCloudFallback(it) }
                     }
+                    Text(
+                        text = stringResource(R.string.settings_cloud_usage_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface
+                    )
+                    CloudProviderPreset.entries.forEach { preset ->
+                        val usage = state.cloudUsage[preset.id]
+                        Text(
+                            text = "${preset.displayName}: " + stringResource(
+                                R.string.settings_cloud_usage_line,
+                                usage?.calls ?: 0,
+                                usage?.inputTokens ?: 0,
+                                usage?.outputTokens ?: 0
+                            ),
+                            style = tabularStyle(MaterialTheme.typography.bodySmall),
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    TonalPillButton(
+                        text = stringResource(R.string.settings_cloud_usage_reset),
+                        onClick = { viewModel.resetCloudUsage() }
+                    )
                 }
             }
 
@@ -334,21 +333,6 @@ fun SettingsScreen(
                             .padding(vertical = 10.dp)
                     )
                     if (state.advancedExpanded) {
-                        Text(stringResource(R.string.settings_cpu_threads), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item {
-                                SegmentChip(stringResource(R.string.settings_auto), settings.cpuThreads == 0) { viewModel.setCpuThreads(0) }
-                            }
-                            items((1..8).toList()) { threads ->
-                                SegmentChip("$threads", settings.cpuThreads == threads) { viewModel.setCpuThreads(threads) }
-                            }
-                        }
-                        Text(stringResource(R.string.settings_context), style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(1024, 2048, 4096).forEach { size ->
-                                SegmentChip("$size", settings.contextSize == size) { viewModel.setContextSize(size) }
-                            }
-                        }
                         SliderRow(
                             label = stringResource(R.string.settings_temperature),
                             valueText = String.format(Locale("da", "DK"), "%.1f", settings.temperature).replace(".", ","),
@@ -381,15 +365,6 @@ fun SettingsScreen(
         }
     }
 
-    state.statusMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = { viewModel.clearStatus() },
-            text = { Text(message) },
-            confirmButton = {
-                TonalPillButton(text = stringResource(R.string.action_ok), onClick = { viewModel.clearStatus() })
-            }
-        )
-    }
 }
 
 @Composable
@@ -484,10 +459,3 @@ private fun SegmentChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-private fun formatGb(gb: Double): String =
-    String.format(Locale("da", "DK"), "%.1f", gb).replace(".", ",")
-
-private fun formatMb(bytes: Long): String {
-    val mb = bytes / (1024.0 * 1024.0)
-    return String.format(Locale("da", "DK"), "%.1f", mb).replace(".", ",") + " MB"
-}

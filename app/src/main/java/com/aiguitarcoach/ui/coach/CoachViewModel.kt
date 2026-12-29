@@ -3,6 +3,7 @@ package com.aiguitarcoach.ui.coach
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aiguitarcoach.ai.LlmEvent
+import com.aiguitarcoach.ai.LlmMessage
 import com.aiguitarcoach.ai.PromptBuilder
 import com.aiguitarcoach.data.AppSettings
 import com.aiguitarcoach.data.ChatMessage
@@ -26,7 +27,7 @@ data class CoachUiState(
     val streamingText: String = "",
     val settings: AppSettings = AppSettings(),
     val modelName: String? = null,
-    val bridgeAvailable: Boolean = false,
+    val cloudReady: Boolean = false,
     val lastSession: PracticeSession? = null,
     val todaysExercise: Exercise? = null,
     val todaysTargetBpm: Int = 0,
@@ -37,7 +38,7 @@ data class CoachUiState(
 
 class CoachViewModel(private val container: AppContainer) : ViewModel() {
 
-    private val _state = MutableStateFlow(CoachUiState(bridgeAvailable = container.localLlmEngine.bridgeAvailable))
+    private val _state = MutableStateFlow(CoachUiState(cloudReady = container.cloudLlmEngine.cloudReady.value))
     val state: StateFlow<CoachUiState> = _state.asStateFlow()
 
     private var generationJob: kotlinx.coroutines.Job? = null
@@ -46,18 +47,11 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.settingsRepository.settingsFlow.collect { settings ->
                 _state.update { it.copy(settings = settings) }
-                // Auto-indlæs model hvis stien er sat og intet er indlæst endnu.
-                val path = settings.modelPath
-                if (path != null && container.localLlmEngine.loadedModelName.value == null) {
-                    container.localLlmEngine.loadModel(path, settings).onSuccess {
-                        _state.update { s -> s.copy(modelName = container.localLlmEngine.loadedModelName.value) }
-                    }
-                }
             }
         }
         viewModelScope.launch {
-            container.localLlmEngine.loadedModelName.collect { name ->
-                _state.update { it.copy(modelName = name) }
+            container.cloudLlmEngine.activeModelLabel.collect { label ->
+                _state.update { it.copy(modelName = label, cloudReady = label != null) }
             }
         }
         refreshFromDb()
@@ -124,6 +118,12 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
 
         val settings = _state.value.settings
         val recent = container.database.recentSessions(5)
+        // Seneste chat-turer med til provideren (max 8 håndhæves i PromptBuilder).
+        // Brugerens netop indsendte besked ligger sidst i state og udelades her —
+        // den tilføjes som aktuel bruger-besked i PromptBuilder.
+        val history = _state.value.messages.dropLast(1).takeLast(8).map { msg ->
+            LlmMessage(role = if (msg.isUser) "user" else "assistant", content = msg.content)
+        }
         generationJob?.cancel()
         generationJob = viewModelScope.launch {
             val builder = StringBuilder()
@@ -131,7 +131,7 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
             var usedFallback = true
             var tps = 0.0
             try {
-                container.localLlmEngine.generate(text, settings.coachLanguage, payload, recent, settings)
+                container.cloudLlmEngine.generate(text, settings.coachLanguage, payload, recent, settings, history)
                     .collect { event ->
                         when (event) {
                             is LlmEvent.Token -> {
@@ -179,26 +179,26 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
             val info = container.modelManager.deviceInfo()
             fmt(info.availableRamGb) + " GB RAM"
         } catch (_: Exception) { "— GB RAM" }
-        val mode = if (usedFallback) "basis" else "llama.cpp"
-        val base = "$tpsText tok/s · $ramText · ${settings.contextSize} ctx · $mode"
-        // Hastighedsdetaljer fra seneste native generering (TTFT + prefill-hastighed).
+        // Hastighedsdetaljer fra seneste cloud-generering (TTFT + tok/s).
         val stats = if (usedFallback) null else try {
-            container.localLlmEngine.runtimeStats()
+            container.cloudLlmEngine.runtimeStats()
         } catch (_: Exception) { null }
-        val speed = if (stats != null && (stats.ttftMs > 0 || stats.prefillTokensPerSec > 0)) {
-            " · TTFT ${fmt(stats.ttftMs / 1000.0)}s · prefill ${fmt(stats.prefillTokensPerSec)} tok/s"
+        val mode = if (usedFallback) "basis" else (stats?.providerName ?: "skyen")
+        val base = "$tpsText tok/s · $ramText · $mode"
+        val speed = if (stats != null && stats.ttftMs > 0) {
+            " · TTFT ${fmt(stats.ttftMs / 1000.0)}s"
         } else ""
         return base + speed
     }
 
     fun stopStreaming() {
         generationJob?.cancel()
-        container.localLlmEngine.cancel()
+        container.cloudLlmEngine.cancel()
         _state.update { it.copy(isStreaming = false, streamingText = "") }
     }
 
     override fun onCleared() {
-        container.localLlmEngine.cancel()
+        container.cloudLlmEngine.cancel()
         super.onCleared()
     }
 }

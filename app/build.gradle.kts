@@ -7,9 +7,6 @@ plugins {
 android {
     namespace = "com.aiguitarcoach"
     compileSdk = 35
-    // Must match .github/workflows/build-apk.yml exactly.
-    ndkVersion = "26.1.10909125"
-
     defaultConfig {
         applicationId = "com.aiguitarcoach"
         minSdk = 26
@@ -20,17 +17,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
 
-        ndk {
-            // CPU-only arm64 to keep CI fast and memory-light.
-            abiFilters += listOf("arm64-v8a")
-        }
-
-        externalNativeBuild {
-            cmake {
-                cppFlags += "-std=c++17"
-                arguments += "-DANDROID_STL=c++_shared"
-            }
-        }
     }
 
     buildTypes {
@@ -64,13 +50,6 @@ android {
         compose = true
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            // Must match .github/workflows/build-apk.yml exactly.
-            version = "3.22.1"
-        }
-    }
 
     packaging {
         jniLibs {
