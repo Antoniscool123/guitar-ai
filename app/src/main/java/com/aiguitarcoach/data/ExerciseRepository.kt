@@ -2,6 +2,9 @@ package com.aiguitarcoach.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,6 +16,11 @@ class ExerciseRepository(
 ) {
     @Volatile
     private var starterCache: List<Exercise>? = null
+
+    private val _customExercises = MutableStateFlow<List<Exercise>>(emptyList())
+
+    /** Reaktiv liste af brugerens egne øvelser (custom_exercises) — opdateres ved tilføj/slet. */
+    val customExercisesFlow: StateFlow<List<Exercise>> = _customExercises.asStateFlow()
 
     suspend fun loadStarterPack(): List<Exercise> = withContext(Dispatchers.IO) {
         starterCache?.let { return@withContext it }
@@ -34,9 +42,21 @@ class ExerciseRepository(
     suspend fun allExercises(): List<Exercise> =
         (loadStarterPack() + loadCustomExercises()).distinctBy { it.id }
 
+    suspend fun refreshCustomExercises() {
+        _customExercises.value = loadCustomExercises()
+    }
+
     suspend fun addCustomExercise(exercise: Exercise) = withContext(Dispatchers.IO) {
         database.putCustomExerciseJson(exercise.id, exerciseToJson(exercise).toString())
+        _customExercises.value = loadCustomExercises()
     }
+
+    suspend fun deleteCustomExercise(id: String) = withContext(Dispatchers.IO) {
+        database.deleteCustomExercise(id)
+        _customExercises.value = loadCustomExercises()
+    }
+
+    fun isCustomExercise(id: String): Boolean = _customExercises.value.any { it.id == id }
 
     fun recordFor(exerciseId: String): ExerciseRecord? = database.recordFor(exerciseId)
 
@@ -75,7 +95,8 @@ class ExerciseRepository(
             startBpm = obj.optInt("startBpm", 70),
             targetBpm = obj.optInt("targetBpm", 110),
             description = obj.optString("description", ""),
-            notes = notes.sortedBy { it.beat }
+            notes = notes.sortedBy { it.beat },
+            coachNote = obj.optString("coachNote", "")
         )
     }
 
@@ -100,6 +121,7 @@ class ExerciseRepository(
             .put("startBpm", exercise.startBpm)
             .put("targetBpm", exercise.targetBpm)
             .put("description", exercise.description)
+            .put("coachNote", exercise.coachNote)
             .put("notes", notes)
     }
 

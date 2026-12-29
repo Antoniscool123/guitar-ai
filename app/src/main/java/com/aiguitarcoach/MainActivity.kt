@@ -24,6 +24,7 @@ import com.aiguitarcoach.data.Exercise
 import com.aiguitarcoach.ui.appViewModel
 import com.aiguitarcoach.ui.coach.CoachScreen
 import com.aiguitarcoach.ui.coach.CoachViewModel
+import com.aiguitarcoach.ui.exercises.ExerciseGeneratorViewModel
 import com.aiguitarcoach.ui.navigation.AppDestination
 import com.aiguitarcoach.ui.navigation.FloatingNavBar
 import com.aiguitarcoach.ui.navigation.MainNavDestination
@@ -69,6 +70,8 @@ class MainActivity : ComponentActivity() {
 
                 val coachViewModel: CoachViewModel = appViewModel(key = "coach") { CoachViewModel(container) }
                 val practiceViewModel: PracticeViewModel = appViewModel(key = "practice") { PracticeViewModel(container) }
+                val exerciseGeneratorViewModel: ExerciseGeneratorViewModel =
+                    appViewModel(key = "exerciseGenerator") { ExerciseGeneratorViewModel(container) }
                 val tunerViewModel: TunerViewModel = appViewModel(key = "tuner") { TunerViewModel(container) }
                 val progressViewModel: ProgressViewModel = appViewModel(key = "progress") { ProgressViewModel(container) }
                 val settingsViewModel: SettingsViewModel = appViewModel(key = "settings") {
@@ -110,7 +113,9 @@ class MainActivity : ComponentActivity() {
                         composable(MainNavDestination.COACH.route) {
                             CoachScreen(
                                 viewModel = coachViewModel,
+                                generatorViewModel = exerciseGeneratorViewModel,
                                 onOpenSettings = { openSettings() },
+                                onPracticeExercise = { exercise -> openPracticeDirectly(exercise) },
                                 onStartExercise = {
                                     val exercise = coachViewModel.state.value.todaysExercise
                                     openPracticeDirectly(exercise)
@@ -120,6 +125,7 @@ class MainActivity : ComponentActivity() {
                         composable(MainNavDestination.PRACTICE.route) {
                             PracticeScreen(
                                 viewModel = practiceViewModel,
+                                generatorViewModel = exerciseGeneratorViewModel,
                                 container = container,
                                 onGetCoaching = { session ->
                                     coachViewModel.askAboutSession(session)

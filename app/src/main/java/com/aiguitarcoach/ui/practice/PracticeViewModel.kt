@@ -54,6 +54,7 @@ data class PracticeUiState(
     val suggestion: String? = null,
     val completedSession: PracticeSession? = null,
     val settings: AppSettings = AppSettings(),
+    val customIds: Set<String> = emptySet(),
     val isLoading: Boolean = true
 )
 
@@ -70,6 +71,7 @@ class PracticeViewModel(private val container: AppContainer) : ViewModel() {
     private var chordMatcher: ChordMatcher? = null
 
     private var tickerJob: Job? = null
+    private var libraryJob: Job? = null
     private var sessionStartElapsedMs: Long = 0L
     private var accumulatedBeforePauseMs: Long = 0L
     private var lastMidi: Int = -1
@@ -85,13 +87,33 @@ class PracticeViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun loadLibrary() {
-        viewModelScope.launch {
+        libraryJob?.cancel()
+        libraryJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true) }
-            val exercises = container.exerciseRepository.allExercises()
-            val records = exercises.mapNotNull { ex ->
-                container.database.recordFor(ex.id)?.let { ex.id to it }
-            }.toMap()
-            _state.update { it.copy(exercises = exercises, records = records, isLoading = false) }
+            container.exerciseRepository.refreshCustomExercises()
+            val starter = container.exerciseRepository.loadStarterPack()
+            // Reaktiv katalog-fletning: indbyggede + brugerens egne (custom_exercises).
+            container.exerciseRepository.customExercisesFlow.collect { customs ->
+                val exercises = (starter + customs).distinctBy { it.id }
+                val records = exercises.mapNotNull { ex ->
+                    container.database.recordFor(ex.id)?.let { ex.id to it }
+                }.toMap()
+                _state.update {
+                    it.copy(
+                        exercises = exercises,
+                        records = records,
+                        customIds = customs.map { c -> c.id }.toSet(),
+                        isLoading = false
+                    )
+                }
+            }
+        }
+    }
+
+    /** Sletter en af brugerens egne øvelser (flowet opdaterer listen automatisk). */
+    fun deleteCustomExercise(exercise: Exercise) {
+        viewModelScope.launch {
+            container.exerciseRepository.deleteCustomExercise(exercise.id)
         }
     }
 

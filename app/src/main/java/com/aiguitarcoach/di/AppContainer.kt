@@ -4,6 +4,7 @@ import com.aiguitarcoach.ai.ApiKeyStore
 import com.aiguitarcoach.ai.CloudConfigRepository
 import com.aiguitarcoach.ai.CloudLlmEngine
 import com.aiguitarcoach.ai.CoachFallbackEngine
+import com.aiguitarcoach.ai.ExerciseGenerator
 import com.aiguitarcoach.ai.ModelManager
 import com.aiguitarcoach.audio.AudioCaptureEngine
 import com.aiguitarcoach.audio.ChordMatcher
@@ -38,4 +39,5 @@ class AppContainer(context: Context) {
     private val apiKeyStore: ApiKeyStore = ApiKeyStore(appContext)
     val cloudConfigRepository: CloudConfigRepository = CloudConfigRepository(appContext, apiKeyStore)
     val cloudLlmEngine: CloudLlmEngine = CloudLlmEngine(cloudConfigRepository, coachFallbackEngine)
+    val exerciseGenerator: ExerciseGenerator = ExerciseGenerator(cloudLlmEngine)
 }

@@ -67,6 +67,8 @@ import com.aiguitarcoach.ui.components.StatusKind
 import com.aiguitarcoach.ui.components.StatusPill
 import com.aiguitarcoach.ui.components.TabStripCanvas
 import com.aiguitarcoach.ui.components.TonalPillButton
+import com.aiguitarcoach.ui.exercises.ExerciseGeneratorSheet
+import com.aiguitarcoach.ui.exercises.ExerciseGeneratorViewModel
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 import com.aiguitarcoach.ui.theme.tabularStyle
@@ -78,6 +80,7 @@ import java.util.Locale
 @Composable
 fun PracticeScreen(
     viewModel: PracticeViewModel,
+    generatorViewModel: ExerciseGeneratorViewModel,
     container: AppContainer,
     onGetCoaching: (PracticeSession) -> Unit,
     onOpenProgressImport: () -> Unit,
@@ -125,7 +128,10 @@ fun PracticeScreen(
                 onSelectCategory = viewModel::selectCategory,
                 onExerciseClick = { exercise -> viewModel.startExercise(exercise) },
                 onImportClick = onOpenProgressImport,
-                isLoading = state.isLoading
+                isLoading = state.isLoading,
+                customIds = state.customIds,
+                onNewAiExercise = { generatorViewModel.open() },
+                onDeleteCustom = viewModel::deleteCustomExercise
             )
         } else {
             val exercise = state.currentExercise
@@ -320,6 +326,12 @@ fun PracticeScreen(
                 onAgain = { viewModel.repeatExercise() }
             )
         }
+
+        // AI-øvelsesgenerator (bottom sheet)
+        ExerciseGeneratorSheet(
+            viewModel = generatorViewModel,
+            onSaveAndPractice = { exercise -> viewModel.startExercise(exercise) }
+        )
     }
 }
 
