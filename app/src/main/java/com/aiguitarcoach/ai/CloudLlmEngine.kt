@@ -101,14 +101,16 @@ internal object SseParser {
     }
 
     /** Ikke-streamende svar (nogle endpoints ignorerer stream=true): choices[0].message.content. */
-    fun parseSingleResponse(body: String): String? = try {
-        val obj = JSONObject(body)
-        val choices = obj.optJSONArray("choices") ?: return null
-        if (choices.length() == 0) return null
-        val first = choices.optJSONObject(0) ?: return null
-        first.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
-    } catch (_: Exception) {
-        null
+    fun parseSingleResponse(body: String): String? {
+        return try {
+            val obj = JSONObject(body)
+            val choices = obj.optJSONArray("choices") ?: return null
+            if (choices.length() == 0) return null
+            val first = choices.optJSONObject(0) ?: return null
+            first.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 
