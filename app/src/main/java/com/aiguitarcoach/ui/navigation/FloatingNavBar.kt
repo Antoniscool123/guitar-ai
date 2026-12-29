@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Insights
@@ -40,9 +42,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -51,6 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.ui.components.AiSparkIcon
+import com.aiguitarcoach.ui.components.glassPressScale
+import com.aiguitarcoach.ui.components.glassSpecularBorder
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 
@@ -124,10 +131,15 @@ fun FloatingNavBar(
                 ),
             contentAlignment = Alignment.Center
         ) {
+            val navBorderLight = Color.White.copy(
+                alpha = if (extendedColors.isDark) 0.28f else 0.55f
+            )
+            val navBorderDark = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(spacing.floatingNavHeight),
+                    .height(spacing.floatingNavHeight)
+                    .glassSpecularBorder(32.dp, navBorderLight, navBorderDark),
                 shape = GuitarShapes.Pill,
                 color = extendedColors.floatingNavBackground,
                 tonalElevation = 0.dp,
@@ -207,12 +219,25 @@ private fun FloatingNavTabItem(
         label = "nav_label_color"
     )
 
+    val pressSource = remember { MutableInteractionSource() }
+    val indicatorScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.94f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "nav_indicator_scale"
+    )
+
     Column(
         modifier = modifier
             .fillMaxHeight()
             .clip(GuitarShapes.Pill)
+            .glassPressScale(pressSource, pressedScale = 0.96f)
             .selectable(
                 selected = selected,
+                interactionSource = pressSource,
+                indication = null,
                 onClick = onClick,
                 role = Role.Tab
             ),
@@ -223,8 +248,24 @@ private fun FloatingNavTabItem(
             modifier = Modifier
                 .width(indicatorWidth)
                 .height(34.dp)
+                .graphicsLayer {
+                    scaleX = indicatorScale
+                    scaleY = indicatorScale
+                }
                 .clip(GuitarShapes.Pill)
-                .background(indicatorColor),
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            indicatorColor,
+                            indicatorColor.copy(alpha = indicatorColor.alpha * 0.82f)
+                        )
+                    )
+                )
+                .glassSpecularBorder(
+                    17.dp,
+                    Color.White.copy(alpha = 0.22f),
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (destination == MainNavDestination.COACH) {

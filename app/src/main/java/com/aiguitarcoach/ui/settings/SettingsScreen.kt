@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -47,6 +48,8 @@ import com.aiguitarcoach.R
 import com.aiguitarcoach.ai.CloudProviderPreset
 import com.aiguitarcoach.ai.PromptBuilder
 import com.aiguitarcoach.data.CoachLanguage
+import com.aiguitarcoach.ui.components.LiquidGlassCard
+import com.aiguitarcoach.ui.components.LiquidGlassChip
 import com.aiguitarcoach.ui.components.AiGlowCard
 import com.aiguitarcoach.ui.components.PillVisual
 import com.aiguitarcoach.ui.components.StatusKind
@@ -78,7 +81,6 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(scheme.background)
             .verticalScroll(rememberScrollState())
             .padding(bottom = spacing.listBottomClearance)
     ) {
@@ -323,15 +325,11 @@ fun SettingsScreen(
 
             // 5) AVANCERET (LLM)
             SectionTitle(stringResource(R.string.settings_advanced))
-            Surface(
+            LiquidGlassCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = GuitarShapes.Card,
-                color = scheme.surfaceContainer,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                border = BorderStroke(1.dp, scheme.outlineVariant)
+                contentPadding = PaddingValues(spacing.cardPadding)
             ) {
-                Column(modifier = Modifier.padding(spacing.cardPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = if (state.advancedExpanded) "Skjul avanceret" else "Vis avanceret",
                         style = MaterialTheme.typography.labelLarge,
@@ -387,20 +385,12 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun SettingsCard(content: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
     val spacing = GuitarTheme.spacing
-    Surface(
+    LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = GuitarShapes.Card,
-        color = scheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, scheme.outlineVariant)
+        contentPadding = PaddingValues(spacing.cardPadding)
     ) {
-        Column(
-            modifier = Modifier.padding(spacing.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) { content() }
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
     }
 }
 
@@ -448,23 +438,5 @@ private fun SliderRow(
 
 @Composable
 private fun SegmentChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .height(38.dp)
-            .clip(GuitarShapes.Pill)
-            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh)
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    LiquidGlassChip(label = label, selected = selected, onClick = onClick)
 }
-

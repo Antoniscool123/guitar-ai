@@ -134,8 +134,12 @@ fun PitchGaugeCanvas(
                 }
             }
 
-            // Markør-prik
+            // Markør-prik + blid grøn glød ved præcis tone (<=5 cents)
             val marker = pointOnArc(animatedCents, radius)
+            if (absCents <= 5f) {
+                drawCircle(color = colors.statusHit.copy(alpha = 0.16f), radius = 17.dp.toPx(), center = marker)
+                drawCircle(color = colors.statusHit.copy(alpha = 0.22f), radius = 12.dp.toPx(), center = marker)
+            }
             drawCircle(color = arcColor, radius = 7.dp.toPx(), center = marker)
             drawCircle(color = scheme.background, radius = 3.dp.toPx(), center = marker)
             if (isLocked) {

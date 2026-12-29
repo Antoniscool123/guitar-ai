@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
 import com.aiguitarcoach.data.Exercise
+import com.aiguitarcoach.ui.components.LiquidGlassCard
 import com.aiguitarcoach.ui.components.PillVisual
 import com.aiguitarcoach.ui.components.ProgressChartCanvas
 import com.aiguitarcoach.ui.components.StatusKind
@@ -149,16 +150,12 @@ fun ProgressScreen(
                     )
                 }
                 items(state.weakPoints, key = { "${it.exerciseId}:${it.transition.fromString}-${it.transition.toFret}" }) { weak ->
-                    Surface(
+                    LiquidGlassCard(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = GuitarShapes.Card,
-                        color = scheme.surfaceContainer,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        border = BorderStroke(1.dp, scheme.outlineVariant)
+                        contentPadding = PaddingValues(spacing.cardPadding)
                     ) {
                         Row(
-                            modifier = Modifier.padding(spacing.cardPadding),
+                            modifier = Modifier,
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
@@ -200,16 +197,12 @@ fun ProgressScreen(
                 }
             }
             items(state.sessions, key = { it.id }) { session ->
-                Surface(
+                LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = GuitarShapes.Card,
-                    color = scheme.surfaceContainer,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                    border = BorderStroke(1.dp, scheme.outlineVariant)
+                    contentPadding = PaddingValues(spacing.cardPadding)
                 ) {
                     Row(
-                        modifier = Modifier.padding(spacing.cardPadding),
+                        modifier = Modifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -265,6 +258,7 @@ fun ProgressScreen(
 
     state.exportJson?.let { json ->
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
             onDismissRequest = { viewModel.clearExport() },
             title = { Text(stringResource(R.string.progress_export)) },
             text = {
@@ -300,6 +294,7 @@ fun ProgressScreen(
 
     state.statusMessage?.let { message ->
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
             onDismissRequest = { viewModel.clearStatus() },
             text = { Text(message) },
             confirmButton = {
@@ -310,6 +305,7 @@ fun ProgressScreen(
 
     if (showResetConfirm) {
         AlertDialog(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
             onDismissRequest = { showResetConfirm = false },
             title = { Text(stringResource(R.string.progress_reset)) },
             text = { Text(stringResource(R.string.progress_reset_confirm)) },
@@ -337,18 +333,11 @@ fun ProgressScreen(
 @Composable
 private fun KpiCard(label: String, value: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    LiquidGlassCard(
         modifier = modifier,
-        shape = GuitarShapes.Card,
-        color = scheme.surfaceContainer,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, scheme.outlineVariant)
+        contentPadding = PaddingValues(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, style = tabularStyle(MaterialTheme.typography.headlineSmall), color = scheme.onSurface, maxLines = 1)
         }

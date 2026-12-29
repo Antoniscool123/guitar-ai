@@ -1,11 +1,14 @@
 package com.aiguitarcoach.ui.coach
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,12 +49,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,9 +73,12 @@ import com.aiguitarcoach.ui.components.MarkdownText
 import com.aiguitarcoach.ui.components.StatusKind
 import com.aiguitarcoach.ui.components.StatusPill
 import com.aiguitarcoach.ui.components.TonalPillButton
+import com.aiguitarcoach.ui.components.glassPressScale
+import com.aiguitarcoach.ui.components.glassSpecularBorder
 import com.aiguitarcoach.ui.exercises.ExerciseGeneratorSheet
 import com.aiguitarcoach.ui.exercises.ExerciseGeneratorViewModel
 import com.aiguitarcoach.ui.navigation.rememberIsKeyboardOpen
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 import com.aiguitarcoach.ui.theme.tabularStyle
@@ -103,7 +113,7 @@ fun CoachScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(scheme.background)) {
+    Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Topbar (60dp)
             Row(
@@ -240,7 +250,27 @@ fun CoachScreen(
                                     if (state.streamingText.isEmpty()) {
                                         ThinkingDots()
                                     } else {
-                                        MarkdownText(text = state.streamingText)
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        listOf(
+                                                            scheme.surfaceContainer.copy(alpha = if (GuitarTheme.colors.isDark) 0.8f else 0.85f),
+                                                            scheme.surfaceContainer.copy(alpha = if (GuitarTheme.colors.isDark) 0.58f else 0.65f)
+                                                        )
+                                                    )
+                                                )
+                                                .glassSpecularBorder(
+                                                    20.dp,
+                                                    Color.White.copy(alpha = if (GuitarTheme.colors.isDark) 0.28f else 0.5f),
+                                                    scheme.outlineVariant.copy(alpha = 0.55f)
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                        ) {
+                                            MarkdownText(text = state.streamingText)
+                                        }
                                     }
                                 }
                             }
@@ -285,13 +315,23 @@ fun CoachScreen(
                         onClick = { viewModel.toggleAttachLastSession() }
                     )
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = GuitarShapes.Composer,
-                    color = scheme.surfaceContainerHigh,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, scheme.outlineVariant)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(GuitarShapes.Composer)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    scheme.surfaceContainerHigh.copy(alpha = if (GuitarTheme.colors.isDark) 0.82f else 0.9f),
+                                    scheme.surfaceContainerHigh.copy(alpha = if (GuitarTheme.colors.isDark) 0.62f else 0.72f)
+                                )
+                            )
+                        )
+                        .glassSpecularBorder(
+                            28.dp,
+                            Color.White.copy(alpha = if (GuitarTheme.colors.isDark) 0.26f else 0.5f),
+                            scheme.outlineVariant.copy(alpha = 0.55f)
+                        )
                 ) {
                     Row(
                         modifier = Modifier
@@ -325,12 +365,14 @@ fun CoachScreen(
                             maxLines = 4
                         )
                         val canSend = state.input.isNotBlank() || state.isStreaming
+                        val sendSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
+                                .glassPressScale(sendSource, pressedScale = 0.9f)
                                 .clip(CircleShape)
                                 .background(if (canSend || state.isStreaming) scheme.primary else scheme.surfaceContainerHighest)
-                                .clickable(enabled = canSend) {
+                                .clickable(interactionSource = sendSource, indication = null, enabled = canSend) {
                                     if (state.isStreaming) viewModel.stopStreaming() else viewModel.send()
                                 },
                             contentAlignment = Alignment.Center
@@ -360,36 +402,79 @@ fun CoachScreen(
 @Composable
 private fun ChatBubble(message: ChatMessage) {
     val scheme = MaterialTheme.colorScheme
-    if (message.isUser) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Surface(
-                shape = GuitarShapes.UserBubble,
-                color = scheme.surfaceContainerHigh,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                modifier = Modifier.widthIn(max = 320.dp)
-            ) {
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                )
+    val extended = GuitarTheme.colors
+    var entered by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(message.id) { entered = true }
+    AnimatedVisibility(
+        visible = entered,
+        enter = fadeIn(animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)) +
+            slideInVertically(
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                initialOffsetY = { it / 3 }
+            )
+    ) {
+        if (message.isUser) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .clip(GuitarShapes.UserBubble)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    scheme.primaryContainer.copy(alpha = 0.92f),
+                                    scheme.primaryContainer.copy(alpha = 0.72f)
+                                )
+                            )
+                        )
+                        .glassSpecularBorder(
+                            22.dp,
+                            Color.White.copy(alpha = if (extended.isDark) 0.3f else 0.5f),
+                            scheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                ) {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = scheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
             }
-        }
-    } else {
-        Column {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                AiSparkIcon(size = 22.dp)
-                MarkdownText(text = message.content, modifier = Modifier.weight(1f))
-            }
-            if (!message.debug.isNullOrBlank()) {
-                Text(
-                    text = message.debug,
-                    style = tabularStyle(MaterialTheme.typography.labelSmall),
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 32.dp, top = 6.dp)
-                )
+        } else {
+            Column {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AiSparkIcon(size = 22.dp)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        scheme.surfaceContainer.copy(alpha = if (extended.isDark) 0.8f else 0.85f),
+                                        scheme.surfaceContainer.copy(alpha = if (extended.isDark) 0.58f else 0.65f)
+                                    )
+                                )
+                            )
+                            .glassSpecularBorder(
+                                20.dp,
+                                Color.White.copy(alpha = if (extended.isDark) 0.28f else 0.5f),
+                                scheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        MarkdownText(text = message.content)
+                    }
+                }
+                if (!message.debug.isNullOrBlank()) {
+                    Text(
+                        text = message.debug,
+                        style = tabularStyle(MaterialTheme.typography.labelSmall),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 32.dp, top = 6.dp)
+                    )
+                }
             }
         }
     }
@@ -399,23 +484,47 @@ private fun ChatBubble(message: ChatMessage) {
 private fun ThinkingDots() {
     val transition = rememberInfiniteTransition(label = "thinking_dots")
     val scheme = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    val extended = GuitarTheme.colors
+    Row(
+        modifier = Modifier
+            .clip(GuitarShapes.Pill)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        scheme.surfaceContainer.copy(alpha = if (extended.isDark) 0.8f else 0.85f),
+                        scheme.surfaceContainer.copy(alpha = if (extended.isDark) 0.58f else 0.65f)
+                    )
+                )
+            )
+            .glassSpecularBorder(
+                24.dp,
+                Color.White.copy(alpha = if (extended.isDark) 0.28f else 0.5f),
+                scheme.outlineVariant.copy(alpha = 0.55f)
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         repeat(3) { index ->
-            val alpha by transition.animateFloat(
-                initialValue = 0.25f,
+            val pulse by transition.animateFloat(
+                initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 600, delayMillis = index * 180, easing = FastOutSlowInEasing),
+                    animation = tween(durationMillis = 700, delayMillis = index * 160, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse
                 ),
-                label = "dot_$index"
+                label = "liquid_dot_$index"
             )
             Box(
                 modifier = Modifier
-                    .size(7.dp)
-                    .alpha(alpha)
+                    .size(8.dp)
+                    .graphicsLayer {
+                        scaleX = 0.7f + pulse * 0.5f
+                        scaleY = 0.7f + pulse * 0.5f
+                        alpha = 0.35f + pulse * 0.65f
+                    }
                     .clip(CircleShape)
-                    .background(scheme.onSurfaceVariant)
+                    .background(if (index == 1) extended.aiGradient[0] else scheme.onSurfaceVariant)
             )
         }
     }

@@ -1,6 +1,14 @@
 package com.aiguitarcoach.ui.exercises
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,7 +77,7 @@ fun ExerciseGeneratorSheet(
     ModalBottomSheet(
         onDismissRequest = { viewModel.close() },
         shape = GuitarShapes.BottomSheet,
-        containerColor = scheme.surfaceContainer,
+        containerColor = scheme.surfaceContainer.copy(alpha = 0.97f),
         modifier = modifier
     ) {
         Column(
@@ -93,7 +106,7 @@ fun ExerciseGeneratorSheet(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    CircularProgressIndicator(color = scheme.primary)
+                    GeneratingSkeleton(modifier = Modifier.fillMaxWidth())
                     Text(
                         text = stringResource(R.string.gen_generating),
                         style = MaterialTheme.typography.bodyLarge,
@@ -390,6 +403,73 @@ private fun GeneratorPreview(
                 onClick = onCancel,
                 visual = PillVisual.DESTRUCTIVE,
                 modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+/**
+ * Blød shimmer/skeleton mens AI'en genererer: frostede blokke med
+ * vandrende lysstribe (diagonal gradient) — ingen blur, kun alpha/offset.
+ */
+@Composable
+private fun GeneratingSkeleton(modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val transition = rememberInfiniteTransition(label = "gen_shimmer")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_sweep"
+    )
+    val sweep = with(density) { (progress * 560f - 120f).dp.toPx() }
+    val base = scheme.surfaceContainerHigh.copy(alpha = 0.75f)
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(
+            Color.Transparent,
+            Color.White.copy(alpha = if (GuitarTheme.colors.isDark) 0.14f else 0.45f),
+            Color.Transparent
+        ),
+        start = Offset(sweep, 0f),
+        end = Offset(sweep + with(density) { 180.dp.toPx() }, 0f)
+    )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.55f)
+                .height(22.dp)
+                .clip(GuitarShapes.Pill)
+                .background(base)
+                .background(shimmerBrush)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(172.dp)
+                .clip(GuitarShapes.Card)
+                .background(base)
+                .background(shimmerBrush)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(GuitarShapes.Pill)
+                    .background(base)
+                    .background(shimmerBrush)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(GuitarShapes.Pill)
+                    .background(base)
+                    .background(shimmerBrush)
             )
         }
     }

@@ -1,9 +1,13 @@
 package com.aiguitarcoach.ui.tuner
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +29,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -36,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
 import com.aiguitarcoach.audio.MetronomeEngine
 import com.aiguitarcoach.audio.Subdivision
+import com.aiguitarcoach.ui.components.LiquidGlassChip
+import com.aiguitarcoach.ui.components.glassPressScale
+import com.aiguitarcoach.ui.components.glassSpecularBorder
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 import com.aiguitarcoach.ui.theme.tabularStyle
@@ -75,16 +87,39 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             repeat(state.beatsPerBar) { beat ->
                 val active = state.currentBeat == beat && state.metronomePlaying
+                val beatScale by animateFloatAsState(
+                    targetValue = if (active) 1.45f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "beat_dot_scale_$beat"
+                )
+                val dotColor = when {
+                    active && beat == 0 -> colors.aiGradient[1]
+                    active -> scheme.onSurface
+                    else -> scheme.surfaceContainerHighest
+                }
                 Box(
                     modifier = Modifier
                         .size(if (beat == 0) 14.dp else 11.dp)
+                        .graphicsLayer {
+                            scaleX = beatScale
+                            scaleY = beatScale
+                        }
+                        .drawBehind {
+                            if (active) {
+                                drawCircle(
+                                    color = dotColor.copy(alpha = 0.30f),
+                                    radius = size.minDimension * 1.15f
+                                )
+                            }
+                        }
                         .clip(GuitarShapes.Pill)
                         .background(
-                            when {
-                                active && beat == 0 -> colors.aiGradient[1]
-                                active -> scheme.onSurface
-                                else -> scheme.surfaceContainerHighest
-                            }
+                            Brush.verticalGradient(
+                                listOf(dotColor, dotColor.copy(alpha = dotColor.alpha * 0.85f))
+                            )
                         )
                 )
             }
@@ -97,12 +132,23 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
         ) {
             StepButton("-5") { viewModel.adjustBpm(-5) }
             StepButton("-1") { viewModel.adjustBpm(-1) }
+            val playSource = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .size(64.dp)
+                    .glassPressScale(playSource, pressedScale = 0.94f)
                     .clip(GuitarShapes.Pill)
-                    .background(scheme.primary)
-                    .clickable { viewModel.toggleMetronome() },
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(scheme.primary, scheme.primary.copy(alpha = 0.92f))
+                        )
+                    )
+                    .glassSpecularBorder(
+                        32.dp,
+                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f),
+                        scheme.primary.copy(alpha = 0.25f)
+                    )
+                    .clickable(interactionSource = playSource, indication = null) { viewModel.toggleMetronome() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -131,13 +177,15 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("40", style = tabularStyle(MaterialTheme.typography.labelSmall), color = scheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.weight(1f))
+                val tapSource = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .height(48.dp)
+                        .glassPressScale(tapSource, pressedScale = 0.96f)
                         .clip(GuitarShapes.Pill)
                         .background(scheme.surfaceContainerHigh)
                         .border(BorderStroke(1.dp, scheme.outlineVariant), GuitarShapes.Pill)
-                        .clickable { viewModel.tapTempo() }
+                        .clickable(interactionSource = tapSource, indication = null) { viewModel.tapTempo() }
                         .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -182,13 +230,15 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
 @Composable
 private fun StepButton(label: String, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val stepSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .size(48.dp)
+            .glassPressScale(stepSource, pressedScale = 0.93f)
             .clip(GuitarShapes.Pill)
             .background(scheme.surfaceContainerHigh)
             .border(BorderStroke(1.dp, scheme.outlineVariant), GuitarShapes.Pill)
-            .clickable { onClick() },
+            .clickable(interactionSource = stepSource, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(label, style = tabularStyle(MaterialTheme.typography.labelLarge), color = scheme.onSurface, maxLines = 1)
@@ -205,25 +255,7 @@ private fun SubdivisionChip(label: String, selected: Boolean, onClick: () -> Uni
 
 @Composable
 private fun SelectableChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .height(48.dp)
-            .clip(GuitarShapes.Pill)
-            .background(if (selected) scheme.secondaryContainer else scheme.surfaceContainerHigh)
-            .border(BorderStroke(1.dp, if (selected) androidx.compose.ui.graphics.Color.Transparent else scheme.outlineVariant), GuitarShapes.Pill)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    LiquidGlassChip(label = label, selected = selected, onClick = onClick)
 }
 
 @Composable
