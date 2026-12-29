@@ -70,7 +70,8 @@ object PromptBuilder {
         language: CoachLanguage,
         userText: String,
         payload: CoachPayload? = null,
-        recentSessions: List<PracticeSession> = emptyList()
+        recentSessions: List<PracticeSession> = emptyList(),
+        history: List<LlmMessage> = emptyList()
     ): List<Pair<String, String>> {
         val messages = mutableListOf<Pair<String, String>>()
         messages.add("system" to systemPrompt(language))
@@ -82,6 +83,11 @@ object PromptBuilder {
             }
             messages.add("system" to "Seneste sessioner:\n$summary")
         }
+        // Kun seneste få chat-turer sendes med (max 8 beskeder) — hele historikken
+        // hver gang ville være dyrt i input-tokens og ødelægge prompt-cache-hits.
+        history.filter { it.role == "user" || it.role == "assistant" }
+            .takeLast(8)
+            .forEach { messages.add(it.role to it.content) }
         val userWithData = if (payload != null) {
             "$userText\n\nSessiondata (JSON):\n${payloadJson(payload)}"
         } else userText
@@ -93,9 +99,20 @@ object PromptBuilder {
         language: CoachLanguage,
         userText: String,
         payload: CoachPayload? = null,
-        recentSessions: List<PracticeSession> = emptyList()
-    ): String = buildMessages(language, userText, payload, recentSessions)
+        recentSessions: List<PracticeSession> = emptyList(),
+        history: List<LlmMessage> = emptyList()
+    ): String = buildMessages(language, userText, payload, recentSessions, history)
         .joinToString("\n\n") { (role, content) -> "[$role]\n$content" }
+
+    /** Typede beskeder til cloud-motoren (samme indhold som [buildMessages]). */
+    fun buildLlmMessages(
+        language: CoachLanguage,
+        userText: String,
+        payload: CoachPayload? = null,
+        recentSessions: List<PracticeSession> = emptyList(),
+        history: List<LlmMessage> = emptyList()
+    ): List<LlmMessage> = buildMessages(language, userText, payload, recentSessions, history)
+        .map { (role, content) -> LlmMessage(role, content) }
 
     private fun biasDa(s: PracticeSession): String = when (s.timingBias) {
         com.aiguitarcoach.data.TimingBias.EARLY -> "tidlig"
