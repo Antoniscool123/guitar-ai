@@ -139,6 +139,8 @@
     <string name="settings_ai_model">Cloud-AI (coach)</string>
     <string name="settings_cloud_connected">Sky-AI klar</string>
     <string name="settings_cloud_offline">Basis-coach aktiv</string>
+    <string name="settings_cloud_basis_gemini">Basis-mode (indsæt gratis Gemini-nøgle for gemini-3.5-flash-lite)</string>
+    <string name="settings_cloud_default_model">Standardmodel: gemini-3.5-flash-lite (kan ændres i feltet ovenfor).</string>
     <string name="settings_cloud_basis_note">Uden nøgle eller ved fejl bruger coachen den indbyggede basis-coach — helt offline. Nøgler gemmes krypteret på enheden og sendes kun til den valgte udbyder.</string>
     <string name="settings_cloud_fallback">Automatisk fallback til andre udbydere</string>
     <string name="settings_cloud_save_key">Gem nøgle</string>

@@ -138,6 +138,49 @@ internal object SseParser {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+/** True hvis base-URL'en peger på Gemini (generativelanguage.googleapis.com). */
+internal fun isGeminiGenerativeHost(baseUrl: String): Boolean =
+    runCatching { URL(baseUrl.trim()).host }.getOrNull() == "generativelanguage.googleapis.com"
+
+/**
+ * Byg chat-completions-body.
+ * - Validerer at model aldrig er tom (fejler højt i stedet for at sende "model": "").
+ * - Udelader temperature/top_p/top_k for Gemini-hosts: sampling-params er
+ *   udfasede på Gemini 3.5 Flash-Lite / 3.6 Flash og kan give HTTP 400.
+ *   (top_p/top_k sendes aldrig af denne klient — kun temperature var i spil.)
+ */
+internal fun buildChatBodyJson(
+    model: String,
+    messages: List<LlmMessage>,
+    temperature: Float,
+    maxTokens: Int,
+    stream: Boolean,
+    responseFormat: JSONObject?,
+    omitSamplingParams: Boolean
+): JSONObject {
+    require(model.isNotBlank()) { "model må ikke være tom" }
+    val jsonMessages = JSONArray()
+    messages.forEach { msg ->
+        jsonMessages.put(
+            JSONObject()
+                .put("role", msg.role)
+                .put("content", msg.content)
+        )
+    }
+    val request = JSONObject()
+        .put("model", model)
+        .put("messages", jsonMessages)
+        .put("stream", stream)
+        .put("max_tokens", maxTokens)
+    if (!omitSamplingParams) {
+        request.put("temperature", temperature.toDouble())
+    }
+    if (responseFormat != null) {
+        request.put("response_format", responseFormat)
+    }
+    return request
+}
+
 // Fallback-orkestrering (ren logik — drives af CloudLlmEngine med ægte HTTP,
 // og unit-testes med falske attempt-kald).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -279,7 +322,7 @@ class CloudLlmEngine(
         val data = configRepository.state.value
         val primary = CloudProviderPreset.byId(data.primaryProviderId)
         val primaryConfig = data.configs[primary.id] ?: ProviderUiConfig()
-        val primaryModel = primaryConfig.model.trim().ifBlank { primary.defaultModel }
+        val primaryModel = effectiveConfig(primary, primaryConfig).model
         return LlmRuntimeStats(
             configured = _cloudReady.value,
             providerId = primary.id,
@@ -539,27 +582,17 @@ class CloudLlmEngine(
         temperature: Float,
         maxTokens: Int,
         stream: Boolean,
+        baseUrl: String,
         responseFormat: JSONObject? = null
-    ): JSONObject {
-        val jsonMessages = JSONArray()
-        messages.forEach { msg ->
-            jsonMessages.put(
-                JSONObject()
-                    .put("role", msg.role)
-                    .put("content", msg.content)
-            )
-        }
-        val request = JSONObject()
-            .put("model", model)
-            .put("messages", jsonMessages)
-            .put("stream", stream)
-            .put("temperature", temperature.toDouble())
-            .put("max_tokens", maxTokens)
-        if (responseFormat != null) {
-            request.put("response_format", responseFormat)
-        }
-        return request
-    }
+    ): JSONObject = buildChatBodyJson(
+        model = model,
+        messages = messages,
+        temperature = temperature,
+        maxTokens = maxTokens,
+        stream = stream,
+        responseFormat = responseFormat,
+        omitSamplingParams = isGeminiGenerativeHost(baseUrl)
+    )
 
     private class StreamCancelledException : RuntimeException("cancelled")
     private class ProviderStreamException(message: String) : RuntimeException(message)
@@ -594,6 +627,7 @@ class CloudLlmEngine(
                 temperature = temperature,
                 maxTokens = maxTokens,
                 stream = stream,
+                baseUrl = provider.baseUrl,
                 responseFormat = responseFormat
             ).toString()
             connection.outputStream.use { out ->

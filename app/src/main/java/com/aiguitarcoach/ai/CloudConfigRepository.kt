@@ -53,7 +53,11 @@ data class ProviderUsage(
 data class CloudConfigData(
     val primaryProviderId: String = CloudProviderPreset.GEMINI.id,
     val fallbackEnabled: Boolean = true,
-    val configs: Map<String, ProviderUiConfig> = emptyMap(),
+    // Frisk installation: alle presets starter med deres effektive standard-
+    // konfiguration (Gemini = gemini-3.5-flash-lite + officiel base-URL).
+    val configs: Map<String, ProviderUiConfig> = CloudProviderPreset.entries.associate { preset ->
+        preset.id to effectiveConfig(preset, ProviderUiConfig())
+    },
     val hasKeys: Set<String> = emptySet(),
     val usage: Map<String, ProviderUsage> = emptyMap()
 )
@@ -78,10 +82,16 @@ class CloudConfigRepository(
             store.data.collect { prefs ->
                 val today = today()
                 val configs = CloudProviderPreset.entries.associate { preset ->
-                    preset.id to ProviderUiConfig(
-                        model = prefs[modelKey(preset.id)] ?: "",
-                        baseUrl = prefs[baseUrlKey(preset.id)] ?: "",
-                        accountId = prefs[accountKey(preset.id)] ?: ""
+                    // Effektive værdier: tomme felter fyldes med preset-defaults,
+                    // og udfasede Gemini-modeller migreres (UI/motor ser altid
+                    // den aktive standardmodel, fx gemini-3.5-flash-lite).
+                    preset.id to effectiveConfig(
+                        preset,
+                        ProviderUiConfig(
+                            model = prefs[modelKey(preset.id)] ?: "",
+                            baseUrl = prefs[baseUrlKey(preset.id)] ?: "",
+                            accountId = prefs[accountKey(preset.id)] ?: ""
+                        )
                     )
                 }
                 val hasKeys = CloudProviderPreset.entries

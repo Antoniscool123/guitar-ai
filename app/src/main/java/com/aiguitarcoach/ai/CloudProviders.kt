@@ -60,6 +60,28 @@ enum class CloudProviderPreset(
     }
 }
 
+/** Udfasede Gemini-model-id'er der migreres til den aktuelle standardmodel. */
+private val DEPRECATED_GEMINI_MODELS = setOf("gemini-3.5-flash")
+
+/**
+ * Effektiv konfiguration med sikre standardværdier og migrering:
+ * - tom/blank model eller baseUrl → preset-defaults (fx Gemini:
+ *   gemini-3.5-flash-lite + https://generativelanguage.googleapis.com/v1beta/openai)
+ * - Gemins udfasede "gemini-3.5-flash" → "gemini-3.5-flash-lite"
+ * - Bevidst valgte andre værdier (fx "gemini-3.6-flash" eller anden provider) bevares altid.
+ */
+fun effectiveConfig(preset: CloudProviderPreset, stored: ProviderUiConfig): ProviderUiConfig {
+    val storedModel = stored.model.trim()
+    val model = when {
+        storedModel.isEmpty() -> preset.defaultModel
+        preset == CloudProviderPreset.GEMINI && storedModel in DEPRECATED_GEMINI_MODELS ->
+            CloudProviderPreset.GEMINI.defaultModel
+        else -> storedModel
+    }
+    val baseUrl = stored.baseUrl.trim().ifBlank { preset.defaultBaseUrl }
+    return stored.copy(model = model, baseUrl = baseUrl)
+}
+
 /** Brugerredigeret konfiguration pr. provider (uden API-nøgle — den ligger krypteret separat). */
 data class ProviderUiConfig(
     val model: String = "",
@@ -89,9 +111,10 @@ fun resolveProvider(
 ): ResolvedProvider? {
     val key = apiKey?.trim().orEmpty()
     if (key.isEmpty()) return null
-    val model = config.model.trim().ifBlank { preset.defaultModel }
+    val effective = effectiveConfig(preset, config)
+    val model = effective.model
     if (model.isEmpty()) return null
-    var baseUrl = config.baseUrl.trim().ifBlank { preset.defaultBaseUrl }
+    var baseUrl = effective.baseUrl
     if (baseUrl.isEmpty()) return null
     if (preset.needsAccountId) {
         val account = config.accountId.trim()
