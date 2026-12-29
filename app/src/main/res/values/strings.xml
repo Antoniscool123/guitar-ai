@@ -95,7 +95,7 @@
     <string name="gen_offline">Lav offline-øvelse i stedet</string>
     <string name="gen_error_title">Kunne ikke generere øvelsen</string>
     <string name="gen_error_no_key">Ingen API-nøgle gemt. Tilføj en nøgle i Indstillinger, eller lav en øvelse offline.</string>
-    <string name="gen_error_failed">AI'en kunne ikke lave en gyldig øvelse. Prøv igen med en anden instruks.</string>
+    <string name="gen_error_failed">AI kunne ikke lave en gyldig øvelse. Prøv igen med en anden instruks.</string>
     <string name="gen_open_settings">Åbn Indstillinger</string>
     <string name="gen_badge_offline">Offline</string>
     <string name="gen_meta">%1$d–%2$d BPM · 4/4 · niveau %3$d/5</string>
