@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.sin
 
 class YinPitchDetectorTest {
@@ -62,7 +63,7 @@ class YinPitchDetectorTest {
         // 445 Hz mod A4 440 ≈ +19,6 cents
         val cents = PitchMath.centsOffset(445.0, 440.0)
         assertEquals(19.6, cents, 0.6)
-        val negative = PitchMath.centsOffset(110.0 * kotlin.math.pow(2.0, -10.0 / 1200.0), 110.0)
+        val negative = PitchMath.centsOffset(110.0 * 2.0.pow(-10.0 / 1200.0), 110.0)
         assertEquals(-10.0, negative, 0.5)
     }
 }
