@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
+import com.aiguitarcoach.ai.CloudProviderPreset
 import com.aiguitarcoach.data.ChatMessage
 import com.aiguitarcoach.data.Exercise
 import com.aiguitarcoach.ui.components.AiGlowCard
@@ -124,6 +125,8 @@ fun CoachScreen(
                 Spacer(modifier = Modifier.weight(1f))
                 val pillText = if (state.modelName != null) {
                     "${stringResource(R.string.coach_ready)} · ${state.modelName}"
+                } else if (state.primaryProviderId == CloudProviderPreset.GEMINI.id) {
+                    stringResource(R.string.settings_cloud_basis_gemini)
                 } else stringResource(R.string.coach_basis_mode)
                 StatusPill(
                     text = pillText,

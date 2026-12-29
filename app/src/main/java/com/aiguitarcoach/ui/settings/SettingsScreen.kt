@@ -112,6 +112,8 @@ fun SettingsScreen(
                     StatusPill(
                         text = when {
                             state.cloudLabel != null -> "${stringResource(R.string.settings_cloud_connected)} · ${state.cloudLabel}"
+                            state.cloudPrimaryId == CloudProviderPreset.GEMINI.id ->
+                                stringResource(R.string.settings_cloud_basis_gemini)
                             else -> stringResource(R.string.settings_cloud_offline)
                         },
                         status = if (state.cloudLabel != null) StatusKind.HIT else StatusKind.NEUTRAL
@@ -143,6 +145,13 @@ fun SettingsScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        if (selectedPreset == CloudProviderPreset.GEMINI) {
+                            Text(
+                                text = stringResource(R.string.settings_cloud_default_model),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
+                        }
                         OutlinedTextField(
                             value = state.cloudBaseUrlDraft,
                             onValueChange = viewModel::onCloudBaseUrlChange,

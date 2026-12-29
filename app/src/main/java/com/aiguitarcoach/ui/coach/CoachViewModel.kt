@@ -2,6 +2,7 @@ package com.aiguitarcoach.ui.coach
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aiguitarcoach.ai.CloudProviderPreset
 import com.aiguitarcoach.ai.LlmEvent
 import com.aiguitarcoach.ai.LlmMessage
 import com.aiguitarcoach.ai.PromptBuilder
@@ -28,6 +29,7 @@ data class CoachUiState(
     val settings: AppSettings = AppSettings(),
     val modelName: String? = null,
     val cloudReady: Boolean = false,
+    val primaryProviderId: String = CloudProviderPreset.GEMINI.id,
     val lastSession: PracticeSession? = null,
     val todaysExercise: Exercise? = null,
     val todaysTargetBpm: Int = 0,
@@ -53,6 +55,11 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.cloudLlmEngine.activeModelLabel.collect { label ->
                 _state.update { it.copy(modelName = label, cloudReady = label != null) }
+            }
+        }
+        viewModelScope.launch {
+            container.cloudConfigRepository.state.collect { cloud ->
+                _state.update { it.copy(primaryProviderId = cloud.primaryProviderId) }
             }
         }
         refreshFromDb()
