@@ -183,7 +183,8 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
             GlassSlider(
                 value = state.bpm.toFloat(),
-                valueRange = 40f..240f,
+                minValue = 40f,
+                maxValue = 240f,
                 onValueChange = { viewModel.setBpm(it.toInt()) }
             )
             Row(verticalAlignment = Alignment.CenterVertically) {

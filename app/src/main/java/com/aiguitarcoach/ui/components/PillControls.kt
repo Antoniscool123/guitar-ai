@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
-import kotlin.ranges.ClosedFloatingRange
 
 enum class PillVisual { PRIMARY, SECONDARY, DESTRUCTIVE }
 
@@ -234,14 +233,15 @@ fun AiSparkButton(
 @Composable
 fun GlassSlider(
     value: Float,
-    valueRange: ClosedFloatingRange<Float>,
+    minValue: Float,
+    maxValue: Float,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = GuitarTheme.colors
-    val min = valueRange.start
-    val max = valueRange.endInclusive
+    val min = minValue
+    val max = maxValue
     val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
 
     BoxWithConstraints(
