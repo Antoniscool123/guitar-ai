@@ -211,7 +211,11 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
                 } else {
                     gear.ampChannels
                 },
-                ampKnobs = mergedKnobs
+                ampKnobs = mergedKnobs,
+                guitarKnobs = gear.guitarKnobs +
+                    scanned.guitarKnobs.filter { scannedLabel ->
+                        gear.guitarKnobs.none { it.equals(scannedLabel, ignoreCase = true) }
+                    }
             )
         }
         if (pedalsToAdd.isNotEmpty()) {
@@ -255,6 +259,47 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCompareOnlyDifferences(onlyDifferences: Boolean) {
         _state.update { it.copy(compareOnlyDifferences = onlyDifferences) }
+    }
+
+    // ---------- Guitar-knopper (Mit Gear) ----------
+
+    /** Tilføj en guitar-knop (label); ignorerer tomme/dubletter (case-insensitivt), maks 8. */
+    fun addGuitarKnob(label: String) {
+        val clean = label.trim().take(30)
+        if (clean.isBlank()) return
+        updateGear { gear ->
+            if (gear.guitarKnobs.size >= 8 ||
+                gear.guitarKnobs.any { it.equals(clean, ignoreCase = true) }
+            ) {
+                gear
+            } else {
+                gear.copy(guitarKnobs = gear.guitarKnobs + clean)
+            }
+        }
+    }
+
+    fun removeGuitarKnob(label: String) {
+        updateGear { gear ->
+            gear.copy(guitarKnobs = gear.guitarKnobs.filterNot { it.equals(label, ignoreCase = true) })
+        }
+    }
+
+    /** Lokal finjustering af guitar-knopper på det viste preset (gemmes med Gem preset). */
+    fun updateCurrentPresetGuitarKnob(label: String, value: Float) {
+        _state.update { state ->
+            val preset = state.currentPreset ?: return@update state
+            state.copy(
+                currentPreset = preset.copy(
+                    guitarKnobs = preset.guitarKnobs.map { knob ->
+                        if (knob.label.equals(label, ignoreCase = true)) {
+                            knob.copy(value = value.coerceIn(0f, 10f))
+                        } else {
+                            knob
+                        }
+                    }
+                )
+            )
+        }
     }
 
     fun addPedal(name: String, type: String, knobsText: String) {

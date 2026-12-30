@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -91,6 +92,7 @@ import com.aiguitarcoach.data.ToneSection
 import com.aiguitarcoach.data.TonePreset
 import com.aiguitarcoach.data.fallbackKnobReason
 import com.aiguitarcoach.data.formatKnobDelta
+import com.aiguitarcoach.data.guitarKnobDeltasBetween
 import com.aiguitarcoach.data.knobDeltasBetween
 import com.aiguitarcoach.data.pedalDeltasBetween
 import com.aiguitarcoach.data.withSection
@@ -301,6 +303,83 @@ private fun GearTab(
                     placeholder = "Fx HSS — 2x humbucker, 1x single-coil",
                     onValueChange = { v -> viewModel.updateGear { it.copy(pickups = v) } }
                 )
+                // Guitar-knopper: labels på guitarens egne knopper (AI'en indstiller kun dem).
+                var customGuitarKnob by remember { mutableStateOf("") }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Guitar-knopper",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface
+                    )
+                    if (gear.guitarKnobs.isEmpty()) {
+                        Text(
+                            text = "Ingen endnu — tilføj fx Volume og Tone herunder.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            gear.guitarKnobs.forEach { label ->
+                                GuitarKnobChip(
+                                    label = label,
+                                    onRemove = { viewModel.removeGuitarKnob(label) }
+                                )
+                            }
+                        }
+                    }
+                    val suggestions = listOf(
+                        "Volume", "Tone", "Neck Tone", "Bridge Tone", "Tone 1", "Tone 2"
+                    ).filter { suggestion ->
+                        gear.guitarKnobs.none { it.equals(suggestion, ignoreCase = true) }
+                    }
+                    if (suggestions.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            suggestions.forEach { suggestion ->
+                                FilterChipPill(
+                                    label = "+ $suggestion",
+                                    selected = false,
+                                    onClick = { viewModel.addGuitarKnob(suggestion) }
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = customGuitarKnob,
+                            onValueChange = { customGuitarKnob = it },
+                            placeholder = { Text("Ny knop, fx Coil Split") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            shape = GuitarShapes.MetricTile,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = scheme.primary.copy(alpha = 0.6f),
+                                unfocusedBorderColor = scheme.outlineVariant.copy(alpha = 0.55f),
+                                focusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                                unfocusedContainerColor = scheme.surfaceContainerHigh.copy(alpha = 0.5f),
+                                focusedTextColor = scheme.onSurface,
+                                unfocusedTextColor = scheme.onSurface
+                            )
+                        )
+                        TonalPillButton(
+                            text = "Tilføj",
+                            onClick = {
+                                viewModel.addGuitarKnob(customGuitarKnob)
+                                customGuitarKnob = ""
+                            },
+                            enabled = customGuitarKnob.isNotBlank()
+                        )
+                    }
+                }
                 GearField(
                     label = "Forstærker",
                     value = gear.ampName,
@@ -590,6 +669,7 @@ private fun AiPresetTab(
                 showKnobDials = state.showKnobDials,
                 onShowKnobDialsChange = viewModel::setShowKnobDials,
                 onKnobChange = viewModel::updateCurrentPresetKnob,
+                onGuitarKnobChange = viewModel::updateCurrentPresetGuitarKnob,
                 language = state.language
             )
             if (state.offlineUsed) {
@@ -624,6 +704,7 @@ private fun PresetView(
     showKnobDials: Boolean,
     onShowKnobDialsChange: (Boolean) -> Unit,
     onKnobChange: (String, Float) -> Unit,
+    onGuitarKnobChange: (String, Float) -> Unit,
     language: CoachLanguage
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -634,6 +715,9 @@ private fun PresetView(
     val selectedSection = preset.sections.firstOrNull { it.label == selectedSectionLabel }
     val displayPreset = preset.withSection(selectedSection)
     var selectedKnobLabel by remember(preset.id, preset.createdAt, preset.title) {
+        mutableStateOf<String?>(null)
+    }
+    var selectedGuitarKnobLabel by remember(preset.id, preset.createdAt, preset.title) {
         mutableStateOf<String?>(null)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -727,6 +811,34 @@ private fun PresetView(
             }
         }
 
+        // Guitar-indstillinger: samme drejeknapper/bjælker og forklaring som amp'en.
+        if (displayPreset.guitarKnobs.isNotEmpty()) {
+            SectionLabel("Guitar")
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AmpFaceplate(
+                        knobs = displayPreset.guitarKnobs,
+                        showDials = showKnobDials,
+                        onKnobChange = onGuitarKnobChange,
+                        selectedKnobLabel = selectedGuitarKnobLabel,
+                        onKnobTap = { knob -> selectedGuitarKnobLabel = knob.label }
+                    )
+                    val guitarReasonKnob = displayPreset.guitarKnobs
+                        .firstOrNull { it.label == selectedGuitarKnobLabel }
+                    if (guitarReasonKnob != null) {
+                        KnobReasonBanner(
+                            knob = guitarReasonKnob,
+                            language = language,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         SectionLabel("Forstærker")
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
@@ -734,7 +846,7 @@ private fun PresetView(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AmpFaceplate(
-                    preset = displayPreset,
+                    knobs = displayPreset.ampKnobs,
                     showDials = showKnobDials,
                     onKnobChange = onKnobChange,
                     selectedKnobLabel = selectedKnobLabel,
@@ -1012,28 +1124,29 @@ private fun AmpKnobBarRow(
 
 @Composable
 private fun AmpFaceplate(
-    preset: TonePreset,
+    knobs: List<AmpKnobSetting>,
     showDials: Boolean,
     onKnobChange: (String, Float) -> Unit,
     selectedKnobLabel: String? = null,
     onKnobTap: ((AmpKnobSetting) -> Unit)? = null,
     highlightedLabels: Set<String> = emptySet(),
     deltaByLabel: Map<String, Float> = emptyMap(),
-    onlyDifferences: Boolean = false
+    onlyDifferences: Boolean = false,
+    emptyText: String = "Ingen knapper i presetet."
 ) {
     val scheme = MaterialTheme.colorScheme
-    if (preset.ampKnobs.isEmpty()) {
+    if (knobs.isEmpty()) {
         Text(
-            text = "Ingen amp-knapper i presetet.",
+            text = emptyText,
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
         )
         return
     }
     val visibleKnobs = if (onlyDifferences) {
-        preset.ampKnobs.filter { it.label in highlightedLabels }
+        knobs.filter { it.label in highlightedLabels }
     } else {
-        preset.ampKnobs
+        knobs
     }
     if (visibleKnobs.isEmpty()) {
         Text(
@@ -1391,6 +1504,7 @@ private fun CompareView(
     val scheme = MaterialTheme.colorScheme
     val knobDeltas = remember(presetA, presetB) { knobDeltasBetween(presetA, presetB) }
     val pedalDeltas = remember(presetA, presetB) { pedalDeltasBetween(presetA, presetB) }
+    val guitarDeltas = remember(presetA, presetB) { guitarKnobDeltasBetween(presetA, presetB) }
     val side = if (sideIsB) presetB else presetA
     val other = if (sideIsB) presetA else presetB
     val otherLabel = if (sideIsB) "A" else "B"
@@ -1399,7 +1513,12 @@ private fun CompareView(
     val deltaByLabel = knobDeltas.mapNotNull { delta ->
         delta.delta?.let { value -> delta.label to if (sideIsB) value else -value }
     }.toMap()
+    val highlightedGuitarKnobs = guitarDeltas.filter { it.changed }.map { it.label }.toSet()
+    val guitarDeltaByLabel = guitarDeltas.mapNotNull { delta ->
+        delta.delta?.let { value -> delta.label to if (sideIsB) value else -value }
+    }.toMap()
     var selectedKnobLabel by remember(presetA.id, presetB.id) { mutableStateOf<String?>(null) }
+    var selectedGuitarKnobLabel by remember(presetA.id, presetB.id) { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CompareSideToggle(
@@ -1459,6 +1578,37 @@ private fun CompareView(
             }
         }
 
+        if (presetA.guitarKnobs.isNotEmpty() || presetB.guitarKnobs.isNotEmpty()) {
+            SectionLabel("Guitar")
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AmpFaceplate(
+                        knobs = side.guitarKnobs,
+                        showDials = showKnobDials,
+                        onKnobChange = { _, _ -> },
+                        selectedKnobLabel = selectedGuitarKnobLabel,
+                        onKnobTap = { knob -> selectedGuitarKnobLabel = knob.label },
+                        highlightedLabels = highlightedGuitarKnobs,
+                        deltaByLabel = guitarDeltaByLabel,
+                        onlyDifferences = onlyDifferences,
+                        emptyText = "Ingen guitar-knopper på denne side."
+                    )
+                    val guitarReasonKnob = side.guitarKnobs
+                        .firstOrNull { it.label == selectedGuitarKnobLabel }
+                    if (guitarReasonKnob != null) {
+                        KnobReasonBanner(
+                            knob = guitarReasonKnob,
+                            language = language,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         SectionLabel("Forstærker")
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
@@ -1466,7 +1616,7 @@ private fun CompareView(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AmpFaceplate(
-                    preset = side,
+                    knobs = side.ampKnobs,
                     showDials = showKnobDials,
                     onKnobChange = { _, _ -> },
                     selectedKnobLabel = selectedKnobLabel,
@@ -1760,6 +1910,36 @@ private fun SavedPresetCard(
     }
 }
 
+/** Fjernbar chip for én guitar-knop i Mit Gear-editoren. */
+@Composable
+private fun GuitarKnobChip(label: String, onRemove: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .clip(GuitarShapes.Pill)
+            .background(scheme.surfaceContainerHigh.copy(alpha = 0.7f))
+            .border(BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f)), GuitarShapes.Pill)
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurface,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Icon(
+            Icons.Rounded.Close,
+            contentDescription = "Fjern $label",
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier
+                .size(16.dp)
+                .clickable { onRemove() }
+        )
+    }
+}
+
 @Composable
 private fun GearField(
     label: String,
@@ -1858,6 +2038,7 @@ private fun GearScanSheet(
     var pickupChecked by remember(scan) { mutableStateOf(scan.pickupConfig.isNotBlank()) }
     var ampChecked by remember(scan) { mutableStateOf(scan.ampName.isNotBlank()) }
     var channelsChecked by remember(scan) { mutableStateOf(scan.ampChannels.isNotEmpty()) }
+    var checkedGuitarKnobs by remember(scan) { mutableStateOf(scan.guitarKnobs.toSet()) }
     var checkedKnobs by remember(scan) { mutableStateOf(scan.ampKnobs.map { it.label }.toSet()) }
     var checkedPedals by remember(scan) { mutableStateOf(scan.pedals.map { it.name }.toSet()) }
 
@@ -1914,6 +2095,20 @@ private fun GearScanSheet(
                     onCheckedChange = { channelsChecked = it },
                     title = scan.ampChannels.joinToString(", "),
                     subtitle = "Amp-kanaler"
+                )
+            }
+            if (scan.guitarKnobs.isNotEmpty()) {
+                ScanCheckRow(
+                    checked = scan.guitarKnobs.all { it in checkedGuitarKnobs },
+                    onCheckedChange = { isChecked ->
+                        checkedGuitarKnobs = if (isChecked) {
+                            scan.guitarKnobs.toSet()
+                        } else {
+                            emptySet()
+                        }
+                    },
+                    title = scan.guitarKnobs.joinToString(", "),
+                    subtitle = "Guitar-knopper"
                 )
             }
             if (scan.ampKnobs.isNotEmpty()) {
@@ -1981,6 +2176,7 @@ private fun GearScanSheet(
                                 guitarName = if (guitarChecked) scan.guitarName else "",
                                 pickupConfig = if (pickupChecked) scan.pickupConfig else "",
                                 ampName = if (ampChecked) scan.ampName else "",
+                                guitarKnobs = scan.guitarKnobs.filter { it in checkedGuitarKnobs },
                                 ampChannels = if (channelsChecked) scan.ampChannels else emptyList(),
                                 ampKnobs = scan.ampKnobs.filter { it.label in checkedKnobs },
                                 pedals = scan.pedals.filter { it.name in checkedPedals }

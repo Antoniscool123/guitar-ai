@@ -17,12 +17,15 @@ data class ScannedGear(
     val guitarName: String = "",
     val pickupConfig: String = "",
     val ampName: String = "",
+    /** Synlige knopper på guitaren (fx Volume, Tone, Neck Tone) — labels uden værdier. */
+    val guitarKnobs: List<String> = emptyList(),
     val ampChannels: List<String> = emptyList(),
     val ampKnobs: List<AmpKnobSetting> = emptyList(),
     val pedals: List<ScannedPedal> = emptyList()
 ) {
     val isEmpty: Boolean
         get() = guitarName.isBlank() && pickupConfig.isBlank() && ampName.isBlank() &&
+            guitarKnobs.isEmpty() &&
             ampChannels.isEmpty() && ampKnobs.isEmpty() && pedals.isEmpty()
 }
 
@@ -114,15 +117,15 @@ class GearVisionScanner(
                     "Svar KUN med json (ingen markdown-fences, ingen forklaring). " +
                     "Struktur: {\"guitarName\":\"Fender Player Stratocaster\",\"pickupConfig\":\"HSS\",\"ampName\":\"Boss Katana 50\"," +
                     "\"ampChannels\":[\"Clean\",\"Crunch\",\"Lead\"],\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7}]," +
-                    "\"pedals\":[{\"name\":\"Ibanez Tube Screamer\",\"type\":\"Overdrive\",\"knobs\":[\"Drive\",\"Tone\",\"Level\"]}]}. " +
-                    "Udelad felter, du ikke kan se sikkert. ampKnobs: kun drejeknapper på amp'en, med bedste estimat af positionen (0-10)."
+                    "\"guitarKnobs\":[\"Volume\",\"Tone\"],\"pedals\":[{\"name\":\"Ibanez Tube Screamer\",\"type\":\"Overdrive\",\"knobs\":[\"Drive\",\"Tone\",\"Level\"]}]}. " +
+                    "Udelad felter, du ikke kan se sikkert. guitarKnobs: kun synlige drejeknapper på guitaren (fx \"Volume\", \"Tone\", \"Neck Tone\"). ampKnobs: kun drejeknapper på amp'en, med bedste estimat af positionen (0-10)."
             } else {
                 "You are an expert on guitar gear. Look at the image and identify the guitar, amplifier and pedals. " +
                     "Reply ONLY with json (no markdown fences, no explanation). " +
                     "Structure: {\"guitarName\":\"Fender Player Stratocaster\",\"pickupConfig\":\"HSS\",\"ampName\":\"Boss Katana 50\"," +
                     "\"ampChannels\":[\"Clean\",\"Crunch\",\"Lead\"],\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7}]," +
-                    "\"pedals\":[{\"name\":\"Ibanez Tube Screamer\",\"type\":\"Overdrive\",\"knobs\":[\"Drive\",\"Tone\",\"Level\"]}]}. " +
-                    "Omit fields you cannot see confidently. ampKnobs: only knobs on the amp, with your best estimate of the position (0-10)."
+                    "\"guitarKnobs\":[\"Volume\",\"Tone\"],\"pedals\":[{\"name\":\"Ibanez Tube Screamer\",\"type\":\"Overdrive\",\"knobs\":[\"Drive\",\"Tone\",\"Level\"]}]}. " +
+                    "Omit fields you cannot see confidently. guitarKnobs: only visible knobs on the guitar (e.g. \"Volume\", \"Tone\", \"Neck Tone\"). ampKnobs: only knobs on the amp, with your best estimate of the position (0-10)."
             }
 
         /**
@@ -137,6 +140,7 @@ class GearVisionScanner(
                 guitarName = obj.optString("guitarName").trim().take(80),
                 pickupConfig = obj.optString("pickupConfig").trim().take(80),
                 ampName = obj.optString("ampName").trim().take(80),
+                guitarKnobs = parseStringList(obj.optJSONArray("guitarKnobs"), maxItems = 6, maxLength = 24),
                 ampChannels = parseStringList(obj.optJSONArray("ampChannels"), maxItems = 6, maxLength = 24),
                 ampKnobs = parseKnobs(obj.optJSONArray("ampKnobs")),
                 pedals = parsePedals(obj.optJSONArray("pedals"))
