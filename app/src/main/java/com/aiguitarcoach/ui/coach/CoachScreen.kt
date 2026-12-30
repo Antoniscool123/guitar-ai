@@ -134,9 +134,10 @@ fun CoachScreen(
                 Spacer(modifier = Modifier.weight(1f))
                 // Ægte tilstand, kort tekst der passer ved siden af titlen:
                 // Online → "Online · Gemini"; ingen nøgle/fallback → "Offline · Basis".
-                val pillText = if (state.modelName != null) {
+                val modelLabel = state.modelName
+                val pillText = if (modelLabel != null) {
                     // modelName er fx "Google Gemini · gemini-3.5-flash-lite" — vis kun det korte providernavn.
-                    val shortProvider = state.modelName
+                    val shortProvider = modelLabel
                         .substringBefore(" · ")
                         .removePrefix("Google ")
                         .substringBefore(" ")
