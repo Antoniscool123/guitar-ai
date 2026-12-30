@@ -725,7 +725,6 @@ private fun MetaPill(label: String, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
 /** Kompakt liste-række til amp-indstillinger (når drejeknapper er slået fra). */
 @Composable
 private fun AmpKnobBarRow(knob: AmpKnobSetting) {
@@ -773,6 +772,7 @@ private fun AmpKnobBarRow(knob: AmpKnobSetting) {
     }
 }
 
+@Composable
 private fun AmpFaceplate(
     preset: TonePreset,
     showDials: Boolean,
