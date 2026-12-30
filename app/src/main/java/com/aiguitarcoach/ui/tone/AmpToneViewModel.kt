@@ -2,8 +2,11 @@ package com.aiguitarcoach.ui.tone
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aiguitarcoach.ai.GearScanResult
+import com.aiguitarcoach.ai.ScannedGear
 import com.aiguitarcoach.ai.ToneGenerateResult
 import com.aiguitarcoach.ai.ToneRequest
+import com.aiguitarcoach.data.AmpKnobSetting
 import com.aiguitarcoach.data.CoachLanguage
 import com.aiguitarcoach.data.GearProfile
 import com.aiguitarcoach.data.PedalItem
@@ -36,7 +39,18 @@ data class AmpToneUiState(
     /** Kort bekræftelse efter lagring af udstyr, fx "Udstyr gemt". */
     val gearSavedMessage: String? = null,
     /** Vis amp-indstillinger som cirkulære drejeknapper (ellers som liste med bjælker). */
-    val showKnobDials: Boolean = true
+    val showKnobDials: Boolean = true,
+    val language: CoachLanguage = CoachLanguage.DANSK,
+    // Scan foto (vision)
+    val scanningGear: Boolean = false,
+    val scanResult: ScannedGear? = null,
+    val scanError: String? = null,
+    // A/B-sammenligning
+    val compareMode: Boolean = false,
+    val compareAId: Long? = null,
+    val compareBId: Long? = null,
+    val compareSideIsB: Boolean = false,
+    val compareOnlyDifferences: Boolean = false
 )
 
 class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
@@ -73,7 +87,12 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.settingsRepository.settingsFlow.collect { settings ->
                 language = settings.coachLanguage
-                _state.update { it.copy(showKnobDials = settings.showAmpKnobsAsDials) }
+                _state.update {
+                    it.copy(
+                        language = settings.coachLanguage,
+                        showKnobDials = settings.showAmpKnobsAsDials
+                    )
+                }
             }
         }
     }
@@ -142,6 +161,100 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.settingsRepository.update { it.copy(showAmpKnobsAsDials = enabled) }
         }
+    }
+
+    // ---------- Scan foto (vision) ----------
+
+    fun onGearPhotoReady(imageDataUri: String) {
+        if (_state.value.scanningGear) return
+        _state.update { it.copy(scanningGear = true, scanError = null) }
+        viewModelScope.launch {
+            when (val result = container.gearVisionScanner.scan(imageDataUri, language)) {
+                is GearScanResult.Success -> _state.update {
+                    it.copy(scanningGear = false, scanResult = result.gear, scanError = null)
+                }
+                is GearScanResult.Failure -> _state.update {
+                    it.copy(scanningGear = false, scanError = result.message)
+                }
+                GearScanResult.Cancelled -> _state.update { it.copy(scanningGear = false) }
+            }
+        }
+    }
+
+    fun dismissGearScan() {
+        _state.update { it.copy(scanResult = null, scanError = null) }
+    }
+
+    /**
+     * Flet bekræftet (afkrydset) scan ind i gear-profilen. Tekst/kanaler/knapper
+     * opdateres via [updateGear] (autosave), nye pedaler indsættes i pedals-tabellen
+     * via repository — intet overskrives, som brugeren ikke har godkendt i preview.
+     */
+    fun applyScannedGear(scanned: ScannedGear) {
+        val current = _state.value.gear
+        val pedalsToAdd = scanned.pedals.filter { scannedPedal ->
+            current.pedals.none { it.name.equals(scannedPedal.name, ignoreCase = true) }
+        }
+        updateGear { gear ->
+            val mergedKnobs = gear.ampKnobs.map { knob ->
+                val found = scanned.ampKnobs.firstOrNull { it.label.equals(knob.label, ignoreCase = true) }
+                if (found != null) knob.copy(value = found.value.coerceIn(0f, 10f)) else knob
+            } + scanned.ampKnobs
+                .filter { found -> gear.ampKnobs.none { it.label.equals(found.label, ignoreCase = true) } }
+                .map { AmpKnobSetting(it.label, it.value.coerceIn(0f, 10f)) }
+            gear.copy(
+                guitarName = scanned.guitarName.ifBlank { gear.guitarName },
+                pickups = scanned.pickupConfig.ifBlank { gear.pickups },
+                ampName = scanned.ampName.ifBlank { gear.ampName },
+                ampChannels = if (scanned.ampChannels.isNotEmpty()) {
+                    scanned.ampChannels.joinToString(", ")
+                } else {
+                    gear.ampChannels
+                },
+                ampKnobs = mergedKnobs
+            )
+        }
+        if (pedalsToAdd.isNotEmpty()) {
+            viewModelScope.launch {
+                for (pedal in pedalsToAdd) {
+                    container.ampToneRepository.addPedal(
+                        PedalItem(name = pedal.name, type = pedal.type, knobs = pedal.knobs)
+                    )
+                }
+            }
+        }
+        _state.update { it.copy(scanResult = null, scanError = null) }
+    }
+
+    // ---------- A/B-sammenligning ----------
+
+    fun setCompareMode(enabled: Boolean) {
+        _state.update { state ->
+            if (enabled) {
+                state.copy(compareMode = true)
+            } else {
+                state.copy(
+                    compareMode = false,
+                    compareAId = null,
+                    compareBId = null,
+                    compareSideIsB = false
+                )
+            }
+        }
+    }
+
+    fun setCompareSlot(preset: TonePreset, slotIsB: Boolean) {
+        _state.update { state ->
+            if (slotIsB) state.copy(compareBId = preset.id) else state.copy(compareAId = preset.id)
+        }
+    }
+
+    fun setCompareSide(isB: Boolean) {
+        _state.update { it.copy(compareSideIsB = isB) }
+    }
+
+    fun setCompareOnlyDifferences(onlyDifferences: Boolean) {
+        _state.update { it.copy(compareOnlyDifferences = onlyDifferences) }
     }
 
     fun addPedal(name: String, type: String, knobsText: String) {

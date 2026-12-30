@@ -4,6 +4,7 @@ import com.aiguitarcoach.data.AmpKnobSetting
 import com.aiguitarcoach.data.CoachLanguage
 import com.aiguitarcoach.data.GearProfile
 import com.aiguitarcoach.data.PedalSetting
+import com.aiguitarcoach.data.ToneSection
 import com.aiguitarcoach.data.TonePreset
 import com.aiguitarcoach.data.defaultAmpKnobs
 import org.json.JSONArray
@@ -185,12 +186,13 @@ class ToneGenerator(
             val knobSchema = JSONObject()
                 .put("type", "object")
                 .put("additionalProperties", false)
-                .put("required", JSONArray().put("label").put("value"))
+                .put("required", JSONArray().put("label").put("value").put("reason"))
                 .put(
                     "properties",
                     JSONObject()
                         .put("label", JSONObject().put("type", "string"))
                         .put("value", JSONObject().put("type", "number"))
+                        .put("reason", JSONObject().put("type", "string"))
                 )
             val pedalSchema = JSONObject()
                 .put("type", "object")
@@ -203,6 +205,44 @@ class ToneGenerator(
                         .put("enabled", JSONObject().put("type", "boolean"))
                         .put("settings", JSONObject().put("type", "string"))
                 )
+            val sectionSchema = JSONObject()
+                .put("type", "object")
+                .put("additionalProperties", false)
+                .put(
+                    "required",
+                    JSONArray()
+                        .put("label").put("ampChannel").put("knobOverrides")
+                        .put("activePedals").put("tip")
+                )
+                .put(
+                    "properties",
+                    JSONObject()
+                        .put("label", JSONObject().put("type", "string"))
+                        .put("ampChannel", JSONObject().put("type", "string"))
+                        .put(
+                            "knobOverrides",
+                            JSONObject().put("type", "array").put("items", knobSchema)
+                        )
+                        .put(
+                            "activePedals",
+                            JSONObject()
+                                .put("type", "array")
+                                .put(
+                                    "items",
+                                    JSONObject()
+                                        .put("type", "object")
+                                        .put("additionalProperties", false)
+                                        .put("required", JSONArray().put("pedalName").put("enabled"))
+                                        .put(
+                                            "properties",
+                                            JSONObject()
+                                                .put("pedalName", JSONObject().put("type", "string"))
+                                                .put("enabled", JSONObject().put("type", "boolean"))
+                                        )
+                                )
+                        )
+                        .put("tip", JSONObject().put("type", "string"))
+                )
             val schema = JSONObject()
                 .put("type", "object")
                 .put("additionalProperties", false)
@@ -211,7 +251,7 @@ class ToneGenerator(
                     JSONArray()
                         .put("title").put("songName").put("artist").put("notes")
                         .put("guitarPickup").put("ampChannel").put("ampKnobs")
-                        .put("pedalSettings").put("vibe")
+                        .put("pedalSettings").put("vibe").put("sections")
                 )
                 .put(
                     "properties",
@@ -231,6 +271,10 @@ class ToneGenerator(
                             JSONObject().put("type", "array").put("items", pedalSchema)
                         )
                         .put("vibe", JSONObject().put("type", "string"))
+                        .put(
+                            "sections",
+                            JSONObject().put("type", "array").put("items", sectionSchema)
+                        )
                 )
             return JSONObject()
                 .put("type", "json_schema")
@@ -266,20 +310,24 @@ class ToneGenerator(
             val gear = gearSummary(request.gear)
             return if (language == CoachLanguage.DANSK) {
                 "Du er en erfaren guitar-tonemester. Svar KUN med json (ingen markdown-fences, ingen forklaring).\n" +
-                    "Præcis struktur: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"kort forklaring\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"vibe\":\"Metal\"}\n" +
+                    "Præcis struktur: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"kort forklaring\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5,\"reason\":\"Hmm...\"}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"sections\":[{\"label\":\"Intro\",\"ampChannel\":\"Clean\",\"knobOverrides\":[{\"label\":\"Gain\",\"value\":3,\"reason\":\"...\"}],\"activePedals\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":false}],\"tip\":\"Kort tip\"}],\"vibe\":\"Metal\"}\n" +
                     "Brugerens gear:\n$gear\n" +
                     "Regler: Brug KUN amp-knapperne på listen ovenfor (præcis samme labels) med talværdier 0-10. " +
                     "Brug KUN pedaler, brugeren ejer (præcis samme navne); pedalSettings må kun indeholde dem, og settings skal beskrive knap-positioner (fx \"Drive 6, Tone 5, Level 4\"). " +
                     "ampChannel skal være én af kanalerne. guitarPickup beskriver pickup-positionen (fx \"Bridge Humbucker\", \"Neck Single-Coil\", \"Bridge + Middle (Position 2)\") ud fra brugerens pickup-konfiguration. " +
-                    "notes: 1-2 korte sætninger på dansk om, hvordan lyden rammes (pickup-valg + kanals karakter)."
+                    "notes: 1-2 korte sætninger på dansk om, hvordan lyden rammes (pickup-valg + kanals karakter). " +
+                    "Hver ampKnob skal have et reason-felt: 1 kort sætning på dansk om, hvorfor netop denne værdi passer (fx \"Mid ned på 3 for den tøre 80'er-metal-lyd\"). " +
+                    "sections: Hvis sangen har tydelige dele (fx intro/vers/omkvæd/solo), returnér 2-4 sektioner med label, ampChannel, knobOverrides (KUN de knapper der ændres i sektionen, med reason), activePedals (hvilke af brugerens pedaler der er ON/OFF i sektionen) og tip (1 kort praktisk tip). Ellers tom liste []."
             } else {
                 "You are an experienced guitar tone expert. Reply ONLY with json (no markdown fences, no explanation).\n" +
-                    "Exact structure: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"short explanation\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"vibe\":\"Metal\"}\n" +
+                    "Exact structure: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"short explanation\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5,\"reason\":\"Hmm...\"}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"sections\":[{\"label\":\"Intro\",\"ampChannel\":\"Clean\",\"knobOverrides\":[{\"label\":\"Gain\",\"value\":3,\"reason\":\"...\"}],\"activePedals\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":false}],\"tip\":\"Kort tip\"}],\"vibe\":\"Metal\"}\n" +
                     "The user's gear:\n$gear\n" +
                     "Rules: Use ONLY the amp knobs listed above (exact same labels) with numeric values 0-10. " +
                     "Use ONLY pedals the user owns (exact same names); pedalSettings may contain only those, and settings must describe knob positions (e.g. \"Drive 6, Tone 5, Level 4\"). " +
                     "ampChannel must be one of the channels. guitarPickup describes the pickup position (e.g. \"Bridge Humbucker\", \"Neck Single-Coil\", \"Bridge + Middle (Position 2)\") based on the user's pickup configuration. " +
-                    "notes: 1-2 short sentences in English on how to dial in the sound (pickup choice + channel character)."
+                    "notes: 1-2 short sentences in English on how to dial in the sound (pickup choice + channel character). " +
+                    "Every ampKnob must have a reason field: 1 short sentence in English on why exactly this value fits (e.g. \"Mid down to 3 for that dry 80s metal sound\"). " +
+                    "sections: If the song has distinct parts (e.g. intro/verse/chorus/solo), return 2-4 sections with label, ampChannel, knobOverrides (ONLY the knobs that change in that section, with reason), activePedals (which of the user's pedals are ON/OFF in the section) and tip (1 short practical tip). Otherwise an empty array []."
             }
         }
 
@@ -352,6 +400,9 @@ class ToneGenerator(
                     .ifBlank { "Tone" }
             }
 
+            val mainPedals = reconcilePedals(obj.optJSONArray("pedalSettings"), gear)
+            val mainChannel = normalizeChannel(obj.optString("ampChannel"), gear)
+
             return TonePreset(
                 title = title,
                 songName = songName,
@@ -359,10 +410,11 @@ class ToneGenerator(
                 notes = obj.optString("notes").trim(),
                 guitarPickup = obj.optString("guitarPickup").trim()
                     .ifBlank { gear.pickups.trim() },
-                ampChannel = normalizeChannel(obj.optString("ampChannel"), gear),
+                ampChannel = mainChannel,
                 ampKnobs = reconcileKnobs(obj.optJSONArray("ampKnobs"), gear),
-                pedalSettings = reconcilePedals(obj.optJSONArray("pedalSettings"), gear),
-                vibe = vibe
+                pedalSettings = mainPedals,
+                vibe = vibe,
+                sections = reconcileSections(obj.optJSONArray("sections"), gear, mainChannel, mainPedals)
             )
         }
 
@@ -381,7 +433,7 @@ class ToneGenerator(
          * labels droppes, medmindre gear ikke definerer nogen knapper.
          */
         fun reconcileKnobs(aiKnobs: JSONArray?, gear: GearProfile): List<AmpKnobSetting> {
-            val byLowerLabel = linkedMapOf<String, Pair<String, Float>>()
+            val byLowerLabel = linkedMapOf<String, Triple<String, Float, String>>()
             if (aiKnobs != null) {
                 for (i in 0 until aiKnobs.length()) {
                     val item = aiKnobs.optJSONObject(i) ?: continue
@@ -389,21 +441,93 @@ class ToneGenerator(
                     if (label.isBlank()) continue
                     val raw = item.optDouble("value", Double.NaN)
                     if (raw.isNaN()) continue
-                    byLowerLabel[label.lowercase()] =
-                        label to raw.toFloat().coerceIn(0f, 10f)
+                    byLowerLabel[label.lowercase()] = Triple(
+                        label,
+                        raw.toFloat().coerceIn(0f, 10f),
+                        item.optString("reason").trim()
+                    )
                 }
             }
             val owned = gear.ampKnobs
             return if (owned.isNotEmpty()) {
                 owned.map { knob ->
+                    val ai = byLowerLabel[knob.label.lowercase()]
                     AmpKnobSetting(
                         label = knob.label,
-                        value = byLowerLabel[knob.label.lowercase()]?.second ?: knob.value
+                        value = ai?.second ?: knob.value,
+                        reason = ai?.third.orEmpty()
                     )
                 }
             } else {
-                byLowerLabel.values.map { (label, value) -> AmpKnobSetting(label, value) }
+                byLowerLabel.values.map { (label, value, reason) -> AmpKnobSetting(label, value, reason) }
             }
+        }
+
+        /** Parsing af sektion-knob-overrides: kun AI-listede knapper, der matcher gear (værdier clampet 0..10). */
+        fun parseKnobOverrides(aiKnobs: JSONArray?, gear: GearProfile): List<AmpKnobSetting> {
+            if (aiKnobs == null) return emptyList()
+            val ownedByLower = gear.ampKnobs.associateBy { it.label.lowercase() }
+            val out = linkedMapOf<String, AmpKnobSetting>()
+            for (i in 0 until aiKnobs.length()) {
+                val item = aiKnobs.optJSONObject(i) ?: continue
+                val label = item.optString("label").trim()
+                if (label.isBlank()) continue
+                val raw = item.optDouble("value", Double.NaN)
+                if (raw.isNaN()) continue
+                val owned = ownedByLower[label.lowercase()]
+                val canonical = owned?.label ?: if (gear.ampKnobs.isEmpty()) label else continue
+                out[canonical.lowercase()] = AmpKnobSetting(
+                    canonical,
+                    raw.toFloat().coerceIn(0f, 10f),
+                    item.optString("reason").trim()
+                )
+            }
+            return out.values.toList()
+        }
+
+        /**
+         * Afstem sektioner mod gear: kanal normaliseres (tom = hoved-kanalen),
+         * overrides begrænses til brugerens knapper, pedal-tilstande flettes ind
+         * over hoved-presettet (ukendte pedaler droppes). Maks 6 sektioner.
+         */
+        fun reconcileSections(
+            aiSections: JSONArray?,
+            gear: GearProfile,
+            mainChannel: String,
+            mainPedals: List<PedalSetting>
+        ): List<ToneSection> {
+            if (aiSections == null) return emptyList()
+            val out = mutableListOf<ToneSection>()
+            for (i in 0 until aiSections.length()) {
+                if (out.size >= 6) break
+                val item = aiSections.optJSONObject(i) ?: continue
+                val label = item.optString("label").trim()
+                if (label.isBlank()) continue
+                val pedalsByLower = mainPedals.associateBy { it.pedalName.lowercase() }.toMutableMap()
+                val aiPedals = item.optJSONArray("activePedals")
+                if (aiPedals != null) {
+                    for (j in 0 until aiPedals.length()) {
+                        val pedalObj = aiPedals.optJSONObject(j) ?: continue
+                        val name = pedalObj.optString("pedalName").trim()
+                        if (name.isBlank()) continue
+                        val existing = pedalsByLower[name.lowercase()] ?: continue
+                        pedalsByLower[name.lowercase()] = existing.copy(
+                            enabled = pedalObj.optBoolean("enabled", existing.enabled)
+                        )
+                    }
+                }
+                val rawChannel = item.optString("ampChannel").trim()
+                out.add(
+                    ToneSection(
+                        label = label.take(30),
+                        ampChannel = if (rawChannel.isBlank()) mainChannel else normalizeChannel(rawChannel, gear),
+                        knobOverrides = parseKnobOverrides(item.optJSONArray("knobOverrides"), gear),
+                        activePedals = mainPedals.map { pedalsByLower[it.pedalName.lowercase()] ?: it },
+                        tip = item.optString("tip").trim().take(160)
+                    )
+                )
+            }
+            return out
         }
 
         /**

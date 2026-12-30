@@ -26,7 +26,12 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 /** Én chat-besked til provideren (system/user/assistant). */
-data class LlmMessage(val role: String, val content: String)
+data class LlmMessage(
+    val role: String,
+    val content: String,
+    /** Data-URI med billede (fx "data:image/jpeg;base64,...") — sendes som image_url-del i content-arrayet. */
+    val imageDataUri: String? = null
+)
 
 sealed interface LlmEvent {
     data class Token(val text: String) : LlmEvent
@@ -244,10 +249,23 @@ internal fun buildChatBodyJson(
     require(validMessages.isNotEmpty()) { "mindst én besked med indhold påkrævet" }
     val jsonMessages = JSONArray()
     validMessages.forEach { msg ->
+        // Med billede: OpenAI-kompatibelt content-array (text + image_url).
+        // Uden billede: almindelig streng som før (uændret adfærd for alle øvrige kald).
+        val contentJson: Any = if (msg.imageDataUri != null) {
+            JSONArray()
+                .put(JSONObject().put("type", "text").put("text", msg.content))
+                .put(
+                    JSONObject()
+                        .put("type", "image_url")
+                        .put("image_url", JSONObject().put("url", msg.imageDataUri))
+                )
+        } else {
+            msg.content
+        }
         jsonMessages.put(
             JSONObject()
                 .put("role", msg.role)
-                .put("content", msg.content)
+                .put("content", contentJson)
         )
     }
     val request = JSONObject()

@@ -5,6 +5,7 @@ import com.aiguitarcoach.ai.CloudConfigRepository
 import com.aiguitarcoach.ai.CloudLlmEngine
 import com.aiguitarcoach.ai.CoachFallbackEngine
 import com.aiguitarcoach.ai.ExerciseGenerator
+import com.aiguitarcoach.ai.GearVisionScanner
 import com.aiguitarcoach.ai.ModelManager
 import com.aiguitarcoach.ai.ToneGenerator
 import com.aiguitarcoach.audio.AudioCaptureEngine
@@ -45,4 +46,5 @@ class AppContainer(context: Context) {
 
     val ampToneRepository: AmpToneRepository = AmpToneRepository(database)
     val toneGenerator: ToneGenerator = ToneGenerator(cloudLlmEngine)
+    val gearVisionScanner: GearVisionScanner = GearVisionScanner(cloudLlmEngine)
 }

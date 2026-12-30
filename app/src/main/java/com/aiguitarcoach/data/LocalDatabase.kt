@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Lokal SQLite (schema v3). Indeholder:
+ * Lokal SQLite (schema v4). Indeholder:
  * - sessions        : gennemførte øvepas
  * - exercise_records: maxCleanBpm pr. øvelse
  * - chat_messages   : coach-historik
@@ -69,6 +69,12 @@ class LocalDatabase(context: Context) :
         if (oldVersion < 3) {
             createGearTables(db)
         }
+        // v4: sections_json på tone_presets (gamle presets får tom liste = én samlet indstilling).
+        if (oldVersion < 4) {
+            runCatching {
+                db.execSQL("ALTER TABLE tone_presets ADD COLUMN sections_json TEXT NOT NULL DEFAULT '[]'")
+            }
+        }
     }
 
     /** Amp & Tone-tabeller (v3): gear-profil (singleton), pedaler, tone-presets. */
@@ -103,6 +109,7 @@ class LocalDatabase(context: Context) :
                 amp_channel TEXT NOT NULL DEFAULT 'Clean',
                 amp_knobs_json TEXT NOT NULL DEFAULT '[]',
                 pedal_settings_json TEXT NOT NULL DEFAULT '[]',
+                sections_json TEXT NOT NULL DEFAULT '[]',
                 vibe TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )"""
@@ -340,6 +347,7 @@ class LocalDatabase(context: Context) :
                         ampChannel = c.str("amp_channel").ifBlank { "Clean" },
                         ampKnobs = decodeKnobs(c.str("amp_knobs_json")),
                         pedalSettings = decodePedalSettings(c.str("pedal_settings_json")),
+                        sections = decodeToneSectionsJson(c.str("sections_json")),
                         vibe = c.str("vibe"),
                         createdAt = c.getLong(c.getColumnIndexOrThrow("created_at"))
                     )
@@ -373,6 +381,7 @@ class LocalDatabase(context: Context) :
         put("amp_channel", preset.ampChannel)
         put("amp_knobs_json", encodeKnobs(preset.ampKnobs))
         put("pedal_settings_json", encodePedalSettings(preset.pedalSettings))
+        put("sections_json", encodeToneSectionsJson(preset.sections))
         put("vibe", preset.vibe)
         put("created_at", preset.createdAt)
     }
@@ -459,6 +468,6 @@ class LocalDatabase(context: Context) :
 
     companion object {
         const val DB_NAME = "guitar_coach.db"
-        const val DB_VERSION = 3
+        const val DB_VERSION = 4
     }
 }
