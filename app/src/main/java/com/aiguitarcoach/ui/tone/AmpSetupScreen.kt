@@ -1910,7 +1910,6 @@ private fun SavedPresetCard(
     }
 }
 
-@Composable
 /** Fjernbar chip for én guitar-knop i Mit Gear-editoren. */
 @Composable
 private fun GuitarKnobChip(label: String, onRemove: () -> Unit) {
@@ -1941,6 +1940,7 @@ private fun GuitarKnobChip(label: String, onRemove: () -> Unit) {
     }
 }
 
+@Composable
 private fun GearField(
     label: String,
     value: String,
