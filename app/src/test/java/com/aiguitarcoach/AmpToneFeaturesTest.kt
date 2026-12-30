@@ -2,6 +2,7 @@ package com.aiguitarcoach
 
 import com.aiguitarcoach.ai.GearVisionScanner
 import com.aiguitarcoach.ai.ToneGenerator
+import com.aiguitarcoach.ai.ToneRequest
 import com.aiguitarcoach.data.AmpKnobSetting
 import com.aiguitarcoach.data.GearProfile
 import com.aiguitarcoach.data.PedalSetting
@@ -101,7 +102,7 @@ class AmpToneFeaturesTest {
                     label = "Solo",
                     ampChannel = "Lead",
                     knobOverrides = listOf(AmpKnobSetting("Gain", 8f, "Mere drive")),
-                    activePedals = listOf("TS-9"),
+                    activePedals = listOf(PedalSetting("TS-9", enabled = true, settings = "Drive 7")),
                     tip = "Træd på TS-9"
                 )
             )
@@ -114,7 +115,10 @@ class AmpToneFeaturesTest {
         assertEquals("Gain", decoded[0].knobOverrides[0].label)
         assertEquals(8f, decoded[0].knobOverrides[0].value, 0.001f)
         assertEquals("Mere drive", decoded[0].knobOverrides[0].reason)
-        assertEquals(listOf("TS-9"), decoded[0].activePedals)
+        assertEquals(1, decoded[0].activePedals.size)
+        assertEquals("TS-9", decoded[0].activePedals[0].pedalName)
+        assertTrue(decoded[0].activePedals[0].enabled)
+        assertEquals("Drive 7", decoded[0].activePedals[0].settings)
         assertEquals("Træd på TS-9", decoded[0].tip)
     }
 
@@ -161,7 +165,10 @@ class AmpToneFeaturesTest {
                         AmpKnobSetting("Gain", 8.5f),
                         AmpKnobSetting("UkendtKnap", 9f)
                     ),
-                    activePedals = listOf("TS-9", "UkendtPedal"),
+                    activePedals = listOf(
+                        PedalSetting("TS-9", enabled = true, settings = "Drive 6"),
+                        PedalSetting("Chorus", enabled = false, settings = "Rate 5")
+                    ),
                     tip = ""
                 )
             )
@@ -193,16 +200,19 @@ class AmpToneFeaturesTest {
             )
         )
         val json = """
-            {"title":"Test","ampChannel":"Clean","ampKnobs":[{"label":"Gain","value":7,"reason":"Varme"}],"pedalSettings":[],"sections":[{"label":"Solo","ampChannel":"Lead","knobOverrides":[{"label":"Gain","value":9,"reason":"Mere"}],"activePedals":["TS-9"],"tip":"Giv den gas"}]}
+            {"title":"Test","ampChannel":"Clean","ampKnobs":[{"label":"Gain","value":7,"reason":"Varme"}],"pedalSettings":[{"pedalName":"TS-9","enabled":false,"settings":""}],"sections":[{"label":"Solo","ampChannel":"Lead","knobOverrides":[{"label":"Gain","value":9,"reason":"Mere"}],"activePedals":[{"pedalName":"TS-9","enabled":true}],"tip":"Giv den gas"}]}
         """.trimIndent()
-        val preset = ToneGenerator.parseTonePreset(json, gear)
+        val preset = ToneGenerator.parseTonePreset(json, ToneRequest(gear = gear))
         assertNotNull(preset)
         assertEquals("Varme", preset!!.ampKnobs[0].reason)
         assertEquals(1, preset.sections.size)
         assertEquals("Solo", preset.sections[0].label)
         assertEquals("Lead", preset.sections[0].ampChannel)
         assertEquals("Mere", preset.sections[0].knobOverrides[0].reason)
-        assertEquals(listOf("TS-9"), preset.sections[0].activePedals)
+        assertTrue(
+            preset.sections[0].activePedals
+                .firstOrNull { it.pedalName.equals("TS-9", ignoreCase = true) }?.enabled == true
+        )
     }
 
     @Test
@@ -213,7 +223,7 @@ class AmpToneFeaturesTest {
             ampKnobs = listOf(AmpKnobSetting("Gain", 5f))
         )
         val json = """{"title":"Gammel","ampChannel":"Clean","ampKnobs":[{"label":"Gain","value":6}],"pedalSettings":[]}"""
-        val preset = ToneGenerator.parseTonePreset(json, gear)
+        val preset = ToneGenerator.parseTonePreset(json, ToneRequest(gear = gear))
         assertNotNull(preset)
         assertEquals("", preset!!.ampKnobs[0].reason)
         assertTrue(preset.sections.isEmpty())
