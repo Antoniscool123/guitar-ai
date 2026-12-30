@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,9 +19,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 import com.aiguitarcoach.ui.theme.MonospaceTabTextStyle
@@ -29,18 +32,25 @@ import com.aiguitarcoach.ui.theme.tabularStyle
 
 /**
  * Letvægts Markdown-renderer til coach-svar:
- * **fed**, `kode`, punktopstillinger, nummererede lister og fenced kode/tab-blokke.
+ * **fed**, *kursiv*, ***fed kursiv***, `kode`, punktopstillinger
+ * (-, * og •) og nummererede lister samt fenced kode/tab-blokke.
  * Kodeblokke får vandret scroll (ingen wrapping på ASCII-tabs).
  */
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
+    // Roligere linjehøjde til lange svar (1,5×).
+    val bodyStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp)
     Column(modifier = modifier) {
         val blocks = remember(text) { splitBlocks(text) }
         blocks.forEach { block ->
-            when {
-                block.startsWith("```") -> {
-                    val code = block.removePrefix("```").removeSuffix("```").trim('\n')
+            when (block.kind) {
+                MdBlockKind.CODE -> {
+                    val lines = block.lines
+                    val hasClosingFence =
+                        lines.size > 1 && lines.last().trimStart().startsWith("```")
+                    val code = lines.drop(1).let { if (hasClosingFence) it.dropLast(1) else it }
+                        .joinToString("\n")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -56,47 +66,51 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
                             modifier = Modifier.horizontalScroll(rememberScrollState())
                         )
                     }
-                    Spacer(modifier = Modifier.width(1.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
-                block.trimStart().startsWith("- ") || block.trimStart().startsWith("* ") -> {
-                    block.lines().forEach { line ->
-                        if (line.isNotBlank()) {
-                            Row(modifier = Modifier.padding(vertical = 2.dp)) {
-                                Text("•  ", style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant)
-                                Text(
-                                    text = rememberInlineMarkdown(line.trimStart().trimStart('-', '*', ' ')),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = scheme.onSurface
-                                )
-                            }
+                MdBlockKind.BULLET -> {
+                    block.lines.forEach { line ->
+                        Row(modifier = Modifier.padding(vertical = 3.dp)) {
+                            Text(
+                                text = "•  ",
+                                style = bodyStyle,
+                                color = scheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = rememberInlineMarkdown(bulletContent(line)),
+                                style = bodyStyle,
+                                color = scheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
-                block.trimStart().matches(Regex("^\\d+\\..*")) -> {
-                    block.lines().forEach { line ->
-                        val match = Regex("^(\\d+)\\.\\s+(.*)$").find(line.trim())
-                        if (match != null) {
-                            Row(modifier = Modifier.padding(vertical = 2.dp)) {
+                MdBlockKind.NUMBERED -> {
+                    block.lines.forEach { line ->
+                        val parts = numberedParts(line)
+                        if (parts != null) {
+                            Row(modifier = Modifier.padding(vertical = 3.dp)) {
                                 Text(
-                                    text = match.groupValues[1] + ".  ",
-                                    style = tabularStyle(MaterialTheme.typography.bodyLarge),
+                                    text = parts.first + ".  ",
+                                    style = tabularStyle(bodyStyle),
                                     color = scheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = rememberInlineMarkdown(match.groupValues[2]),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = scheme.onSurface
+                                    text = rememberInlineMarkdown(parts.second),
+                                    style = bodyStyle,
+                                    color = scheme.onSurface,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     }
                 }
-                else -> {
+                MdBlockKind.TEXT -> {
                     Text(
-                        text = rememberInlineMarkdown(block),
-                        style = MaterialTheme.typography.bodyLarge,
+                        text = rememberInlineMarkdown(block.lines.joinToString("\n")),
+                        style = bodyStyle,
                         color = scheme.onSurface,
-                        modifier = Modifier.padding(vertical = 2.dp)
+                        modifier = Modifier.padding(vertical = 3.dp)
                     )
                 }
             }
@@ -111,64 +125,62 @@ private fun rememberInlineMarkdown(input: String): AnnotatedString {
     return remember(input, codeBackground) { parseInline(input, codeBackground) }
 }
 
-/** Inline-parser: **bold** og `code`. Ren funktion — kan memoizeres med remember. */
-private fun parseInline(input: String, codeBackground: Color): AnnotatedString = buildAnnotatedString {
-    var remaining = input
-    while (remaining.isNotEmpty()) {
-        val boldStart = remaining.indexOf("**")
-        val codeStart = remaining.indexOf('`')
-        val nextBold = if (boldStart >= 0) boldStart else Int.MAX_VALUE
-        val nextCode = if (codeStart >= 0) codeStart else Int.MAX_VALUE
-        when {
-            nextBold == Int.MAX_VALUE && nextCode == Int.MAX_VALUE -> {
-                append(remaining)
-                remaining = ""
-            }
-            nextBold < nextCode -> {
-                append(remaining.substring(0, nextBold))
-                val boldEnd = remaining.indexOf("**", nextBold + 2)
-                if (boldEnd < 0) {
-                    append(remaining.substring(nextBold))
-                    remaining = ""
-                } else {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                        append(remaining.substring(nextBold + 2, boldEnd))
-                    }
-                    remaining = remaining.substring(boldEnd + 2)
-                }
-            }
-            else -> {
-                append(remaining.substring(0, nextCode))
-                val codeEnd = remaining.indexOf('`', nextCode + 1)
-                if (codeEnd < 0) {
-                    append(remaining.substring(nextCode))
-                    remaining = ""
-                } else {
-                    withStyle(
-                        SpanStyle(
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            background = codeBackground
-                        )
-                    ) {
-                        append(remaining.substring(nextCode + 1, codeEnd))
-                    }
-                    remaining = remaining.substring(codeEnd + 1)
-                }
-            }
-        }
+internal enum class MdBlockKind { TEXT, BULLET, NUMBERED, CODE }
+
+internal data class MdBlock(val kind: MdBlockKind, val lines: List<String>)
+
+private val NUMBERED_REGEX = Regex("^(\\d+)[.)]\\s+(.*)$")
+
+/** Er linjen et punkttegn med efterfølgende mellemrum? (`*kursiv*` i linjestart er ikke punkt.) */
+internal fun isBulletLine(line: String): Boolean {
+    val t = line.trimStart()
+    return t.length >= 2 && (t[0] == '-' || t[0] == '*' || t[0] == '•') && t[1].isWhitespace()
+}
+
+/**
+ * Fjern præcis ét bullettegn fra linjestart.
+ * (Tidligere blev hele tegnstrengen trimmet med trimStart('-','*',' '), som
+ * også slugte åbnings-`**` i fx "* **Brug kun spidsen...**" — lukke-`**` blev
+ * så stående bogstaveligt.)
+ */
+internal fun bulletContent(line: String): String {
+    val t = line.trimStart()
+    return if (t.isNotEmpty() && (t[0] == '-' || t[0] == '*' || t[0] == '•')) {
+        t.substring(1).trimStart()
+    } else {
+        t
     }
 }
 
-/** Opdel i afsnit / lister / kodeblokke så renderingen forbliver simpel og stabil. */
-private fun splitBlocks(text: String): List<String> {
-    val result = mutableListOf<String>()
-    val current = StringBuilder()
+/** Nummeret og resten af en nummereret linje, fx ("2", "Gør sådan") — eller null. */
+internal fun numberedParts(line: String): Pair<String, String>? {
+    val match = NUMBERED_REGEX.find(line.trim()) ?: return null
+    return match.groupValues[1] to match.groupValues[2]
+}
+
+private fun blockKindOf(line: String): MdBlockKind = when {
+    isBulletLine(line) -> MdBlockKind.BULLET
+    NUMBERED_REGEX.containsMatchIn(line.trimStart()) -> MdBlockKind.NUMBERED
+    else -> MdBlockKind.TEXT
+}
+
+/**
+ * Opdel i typede blokke: afsnit brydes ved blank linje ELLER type-skift
+ * (tekst ↔ punkt ↔ nummereret ↔ kode), så blandede svar renderes korrekt
+ * uden at bullettegn efterlades i brødteksten.
+ */
+internal fun splitBlocks(text: String): List<MdBlock> {
+    val result = mutableListOf<MdBlock>()
+    val current = mutableListOf<String>()
+    var currentKind: MdBlockKind? = null
     var inCode = false
 
     fun flush() {
-        val value = current.toString().trim('\n')
-        if (value.isNotBlank()) result.add(value)
-        current.clear()
+        if (current.isNotEmpty()) {
+            result.add(MdBlock(currentKind ?: MdBlockKind.TEXT, current.toList()))
+            current.clear()
+        }
+        currentKind = null
     }
 
     for (line in text.lines()) {
@@ -176,19 +188,108 @@ private fun splitBlocks(text: String): List<String> {
             line.trimStart().startsWith("```") -> {
                 if (!inCode) {
                     flush()
-                    current.append(line).append('\n')
+                    currentKind = MdBlockKind.CODE
+                    current.add(line)
                     inCode = true
                 } else {
-                    current.append(line)
+                    current.add(line)
                     flush()
                     inCode = false
                 }
             }
-            inCode -> current.append(line).append('\n')
+            inCode -> current.add(line)
             line.isBlank() -> flush()
-            else -> current.append(line).append('\n')
+            else -> {
+                val kind = blockKindOf(line)
+                if (currentKind != null && currentKind != kind) flush()
+                currentKind = kind
+                current.add(line)
+            }
         }
     }
     flush()
     return result
+}
+
+/**
+ * Inline-parser: ***fed kursiv***, **fed**, *kursiv* og `kode`.
+ * Ren funktion — kan memoizeres med remember. Uafsluttede markører
+ * udskrives bogstaveligt (en enkelt * i fx "2 * 3" forbliver intakt).
+ */
+internal fun parseInline(input: String, codeBackground: Color): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    val n = input.length
+
+    fun appendRunToNextSpecial(from: Int): Int {
+        var next = n
+        var j = from
+        while (j < n) {
+            val c = input[j]
+            if (c == '*' || c == '`') {
+                next = j
+                break
+            }
+            j++
+        }
+        append(input.substring(from, next))
+        return next
+    }
+
+    while (i < n) {
+        i = when {
+            input.startsWith("***", i) -> {
+                val end = input.indexOf("***", i + 3)
+                if (end > i + 3) {
+                    withStyle(
+                        SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+                    ) {
+                        append(input.substring(i + 3, end))
+                    }
+                    end + 3
+                } else {
+                    append(input[i])
+                    i + 1
+                }
+            }
+            input.startsWith("**", i) -> {
+                val end = input.indexOf("**", i + 2)
+                if (end > i + 2) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        append(input.substring(i + 2, end))
+                    }
+                    end + 2
+                } else {
+                    append(input[i])
+                    i + 1
+                }
+            }
+            input[i] == '*' -> {
+                val end = input.indexOf('*', i + 1)
+                if (end > i + 1) {
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        append(input.substring(i + 1, end))
+                    }
+                    end + 1
+                } else {
+                    append(input[i])
+                    i + 1
+                }
+            }
+            input[i] == '`' -> {
+                val end = input.indexOf('`', i + 1)
+                if (end > i + 1) {
+                    withStyle(
+                        SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground)
+                    ) {
+                        append(input.substring(i + 1, end))
+                    }
+                    end + 1
+                } else {
+                    append(input[i])
+                    i + 1
+                }
+            }
+            else -> appendRunToNextSpecial(i)
+        }
+    }
 }

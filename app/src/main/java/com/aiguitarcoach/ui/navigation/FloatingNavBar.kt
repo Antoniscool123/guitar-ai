@@ -35,6 +35,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +63,7 @@ import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
 
 /**
- * De 4 faste hoveddestinationer i den svævende bundnavigation.
+ * De 5 faste hoveddestinationer i den svævende bundnavigation.
  * Indstillinger åbnes via tandhjulsikonet i topbaren, så labels altid har god plads på 360dp.
  * (Kan flyttes til AppDestination.kt sammen med en separat SETTINGS-route.)
  */
@@ -74,6 +75,7 @@ enum class MainNavDestination(
     COACH(route = "coach", label = "Coach", icon = null), // Bruger AiSparkIcon
     PRACTICE(route = "practice", label = "Øv", icon = Icons.Rounded.MusicNote),
     TUNER(route = "tuner", label = "Tuner", icon = Icons.Rounded.Tune),
+    TONE(route = "tone", label = "Tone", icon = Icons.Rounded.GraphicEq),
     PROGRESS(route = "progress", label = "Status", icon = Icons.Rounded.Insights)
 }
 
@@ -191,7 +193,7 @@ private fun FloatingNavTabItem(
     )
 
     val indicatorWidth by animateDpAsState(
-        targetValue = if (selected) 60.dp else 36.dp,
+        targetValue = if (selected) 52.dp else 34.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow

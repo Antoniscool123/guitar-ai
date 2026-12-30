@@ -42,6 +42,8 @@ import com.aiguitarcoach.ui.progress.ProgressViewModel
 import com.aiguitarcoach.ui.settings.SettingsScreen
 import com.aiguitarcoach.ui.settings.SettingsViewModel
 import com.aiguitarcoach.ui.theme.GuitarCoachTheme
+import com.aiguitarcoach.ui.tone.AmpSetupScreen
+import com.aiguitarcoach.ui.tone.AmpToneViewModel
 import com.aiguitarcoach.ui.tuner.TunerScreen
 import com.aiguitarcoach.ui.tuner.TunerViewModel
 
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
                 val exerciseGeneratorViewModel: ExerciseGeneratorViewModel =
                     appViewModel(key = "exerciseGenerator") { ExerciseGeneratorViewModel(container) }
                 val tunerViewModel: TunerViewModel = appViewModel(key = "tuner") { TunerViewModel(container) }
+                val ampToneViewModel: AmpToneViewModel = appViewModel(key = "tone") { AmpToneViewModel(container) }
                 val progressViewModel: ProgressViewModel = appViewModel(key = "progress") { ProgressViewModel(container) }
                 val settingsViewModel: SettingsViewModel = appViewModel(key = "settings") {
                     SettingsViewModel(container, applicationContext)
@@ -179,11 +182,18 @@ class MainActivity : ComponentActivity() {
                         composable(MainNavDestination.TUNER.route) {
                             TunerScreen(viewModel = tunerViewModel)
                         }
+                        composable(MainNavDestination.TONE.route) {
+                            AmpSetupScreen(
+                                viewModel = ampToneViewModel,
+                                onOpenSettings = { openSettings() }
+                            )
+                        }
                         composable(MainNavDestination.PROGRESS.route) {
                             ProgressScreen(
                                 viewModel = progressViewModel,
                                 onPracticeExercise = { exercise -> openPracticeDirectly(exercise) },
-                                onOpenSettings = { openSettings() }
+                                onOpenSettings = { openSettings() },
+                                onOpenPractice = { navigateMain(MainNavDestination.PRACTICE) }
                             )
                         }
                         composable(AppDestination.SETTINGS) {

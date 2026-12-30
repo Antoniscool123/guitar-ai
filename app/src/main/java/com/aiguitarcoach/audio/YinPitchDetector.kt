@@ -50,10 +50,17 @@ class YinPitchDetector(
     private val lpA2: Double
 
     // Filtertilstand (bevares på tværs af frames ved streaming).
+    // HP'en køres i kaskade (2× samme biquad = stejlere flanke): rumlen ved
+    // fx 30 Hz dæmpes ~5× mere end med én sektion, og 50 Hz brum fra nettet
+    // halveres — stadig med 65 Hz knækfrekvens, så E2 (82,4 Hz) er intakt.
     private var hpX1 = 0.0
     private var hpX2 = 0.0
     private var hpY1 = 0.0
     private var hpY2 = 0.0
+    private var hp2X1 = 0.0
+    private var hp2X2 = 0.0
+    private var hp2Y1 = 0.0
+    private var hp2Y2 = 0.0
     private var lpX1 = 0.0
     private var lpX2 = 0.0
     private var lpY1 = 0.0
@@ -106,13 +113,15 @@ class YinPitchDetector(
         val maxTau = (sampleRate / minFreqHz).toInt().coerceAtMost(len / 2 - 1)
         if (maxTau <= minTau) return PitchResult(0.0, 0.0, false)
 
-        // Forfilter: HP 65 Hz + LP 1500 Hz (biquad-tilstand er persistent ved streaming).
+        // Forfilter: HP 65 Hz (×2 i kaskade) + LP 1500 Hz; tilstand er persistent ved streaming.
         for (i in 0 until len) {
             val x = samples[offset + i].toDouble()
             val hpOut = hpB0 * x + hpB1 * hpX1 + hpB2 * hpX2 - hpA1 * hpY1 - hpA2 * hpY2
             hpX2 = hpX1; hpX1 = x; hpY2 = hpY1; hpY1 = hpOut
-            val lpOut = lpB0 * hpOut + lpB1 * lpX1 + lpB2 * lpX2 - lpA1 * lpY1 - lpA2 * lpY2
-            lpX2 = lpX1; lpX1 = hpOut; lpY2 = lpY1; lpY1 = lpOut
+            val hp2Out = hpB0 * hpOut + hpB1 * hp2X1 + hpB2 * hp2X2 - hpA1 * hp2Y1 - hpA2 * hp2Y2
+            hp2X2 = hp2X1; hp2X1 = hpOut; hp2Y2 = hp2Y1; hp2Y1 = hp2Out
+            val lpOut = lpB0 * hp2Out + lpB1 * lpX1 + lpB2 * lpX2 - lpA1 * lpY1 - lpA2 * lpY2
+            lpX2 = lpX1; lpX1 = hp2Out; lpY2 = lpY1; lpY1 = lpOut
             filtered[i] = lpOut.toFloat()
         }
 
@@ -160,10 +169,13 @@ class YinPitchDetector(
         // Harmonisk oktav-tjek (dybe strenge): hvis perioden 2*tau har MARKANT
         // lavere CMND, er grundtonen en oktav dybere end det første dyk —
         // fx E2 med kraftig 2. harmonisk, der ellers læses som E3.
-        // (Ren sinus ved den rigtige frekvens har cmnd[2*tau] ≈ cmnd[tau],
-        // så den korrekte aftastning her ikke fejlagtigt oktav-nedgraderes.)
+        // Guard: første dyk mistros kun, hvis det ikke allerede er dybt
+        // (cmnd > 0,10). Ved en ren tone er cmnd[tau] og cmnd[2*tau] begge ~0,
+        // og et rent forholdstjek (< 0,75×) ville fejlagtigt oktav-nedgradere
+        // (fx E6 1318 Hz → 659 Hz) — mens en ægte oktav-fejl (svag fundamental)
+        // efterlader cmnd[tau] klart over grænsen.
         val doubled = tauEstimate * 2
-        if (doubled <= maxTau) {
+        if (doubled <= maxTau && cmnd[tauEstimate] > OCTAVE_GUARD_CMND) {
             val lo = maxOf(minTau, (doubled * 0.97).toInt())
             val hi = minOf(maxTau, maxOf(doubled, (doubled * 1.03).toInt()))
             var bestDouble = doubled
@@ -229,10 +241,14 @@ class YinPitchDetector(
         historyCount = 0
         historyIndex = 0
         hpX1 = 0.0; hpX2 = 0.0; hpY1 = 0.0; hpY2 = 0.0
+        hp2X1 = 0.0; hp2X2 = 0.0; hp2Y1 = 0.0; hp2Y2 = 0.0
         lpX1 = 0.0; lpX2 = 0.0; lpY1 = 0.0; lpY2 = 0.0
     }
 
     companion object {
+        /** Første CMND-dyk mistros (oktav-tjek) kun, hvis dets værdi er over denne grænse. */
+        private const val OCTAVE_GUARD_CMND = 0.10f
+
         fun rmsDbfs(samples: FloatArray, offset: Int = 0, length: Int = samples.size - offset): Double {
             if (length <= 0) return -120.0
             var sum = 0.0

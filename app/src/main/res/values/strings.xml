@@ -128,6 +128,11 @@
     <string name="progress_week_time">Øvetid (uge)</string>
     <string name="progress_streak">Streak</string>
     <string name="progress_total">Pas i alt</string>
+    <string name="progress_week_sub">minutter denne uge</string>
+    <string name="progress_streak_sub">dage i træk</string>
+    <string name="progress_total_sub">gemte øvepas</string>
+    <string name="progress_chart_empty">Ingen træningsdata endnu</string>
+    <string name="progress_start_first">Start første øvepas</string>
     <string name="progress_weak_points">Svage punkter</string>
     <string name="progress_recent">Seneste sessioner</string>
     <string name="progress_practice_now">Øv nu</string>

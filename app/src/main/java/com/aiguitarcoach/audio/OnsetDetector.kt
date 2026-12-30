@@ -49,12 +49,22 @@ class OnsetDetector(
         }
 
         smoothedRms = 0.85f * smoothedRms + 0.15f * rms
-        val flux = if (previousRms > 1e-6f) rms / previousRms else 0f
-        previousRms = rms
 
         // Adaptiv gate: klart over støjgulvet (x3) og over et lille absolut
         // minimum, så digital nul-støj ikke kan trigge.
         val gate = maxOf(noiseFloor * 3f, MIN_RMS_GATE)
+
+        // Energy-flux mod forrige blok. Ved (næsten-)digital stilhed efterfulgt
+        // af et anslag er previousRms ~0, og forholdet ville blive 0 — her
+        // tæller selve overskridelsen af gaten som et klart angreb i stedet.
+        val flux = if (previousRms > 1e-6f) {
+            rms / previousRms
+        } else if (rms > gate) {
+            SILENCE_ATTACK_FLUX
+        } else {
+            0f
+        }
+        previousRms = rms
         val idx = sampleIndex.toLong()
         val refractoryOk = idx - lastOnsetSample >= refractorySamples
         return if (flux > sensitivity && rms > smoothedRms * 1.35f && rms > gate && refractoryOk) {
@@ -76,6 +86,10 @@ class OnsetDetector(
         const val REFRACTORY_SECONDS = 0.08
 
         private const val MIN_RMS_GATE = 0.0025f
+
+        /** Flux-værdi for et anslag direkte fra (næsten-)stilhed, hvor forholdet
+         *  mod forrige blok er ubestemt. Over sensitivity, så gaten afgør. */
+        private const val SILENCE_ATTACK_FLUX = 10f
 
         /** Offline-variant til tests: find alle onset-indeks i et signal. */
         fun detectAll(samples: FloatArray, hopSize: Int = 256, sensitivity: Float = 1.6f): List<Int> {

@@ -81,27 +81,49 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Build release APK if signing secrets are present
-        if: ${{ env.KEYSTORE_BASE64 != '' }}
+      - name: Build signed release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Signing with the repository keystore secret."
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            STORE_FILE="$RUNNER_TEMP/release.keystore"
+            STORE_PASSWORD="$KEYSTORE_PASSWORD"
+            SIGNING_ALIAS="$KEY_ALIAS"
+            KEY_PASSWORD_VALUE="$KEY_PASSWORD"
+          else
+            echo "::warning::No signing secrets in repo - generating an ephemeral keystore for this run only."
+            STORE_FILE="$RUNNER_TEMP/ephemeral.keystore"
+            STORE_PASSWORD="$(head -c 48 /dev/urandom | base64 | tr -d '/+=\n')"
+            SIGNING_ALIAS="guitar-ai"
+            KEY_PASSWORD_VALUE="$STORE_PASSWORD"
+            keytool -genkeypair -keystore "$STORE_FILE" -storetype PKCS12 \
+              -alias "$SIGNING_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD_VALUE" \
+              -dname "CN=Guitar AI Coach, O=Guitar AI, C=DK"
+            {
+              echo "## Release APK (midlertidig signering)"
+              echo "Repoet har ingen signerings-secrets endnu, saa denne APK er signeret med en engangs-noegle genereret til dette job."
+              echo "APK'en kan installeres normalt, men fremtidige opdateringer kraever samme noegle - tilfoej KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS og KEY_PASSWORD under Settings > Secrets for stabil signering."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           gradle assembleRelease --no-daemon \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            -Pandroid.injected.signing.store.file="$STORE_FILE" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$SIGNING_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD_VALUE"
 
-      - name: Note skipped release
-        if: ${{ env.KEYSTORE_BASE64 == '' }}
+      - name: Rename release APK with version name
         run: |
-          echo "## Release APK" >> "$GITHUB_STEP_SUMMARY"
-          echo "Ingen signerings-secrets fundet — springer release APK over." >> "$GITHUB_STEP_SUMMARY"
-          echo "Definér KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD for signeret build." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          VERSION_NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/guitar-ai-v${VERSION_NAME}-release.apk"
+          ls -la app/build/outputs/apk/release/
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
@@ -112,7 +134,6 @@ jobs:
           retention-days: 30
 
       - name: Upload release APK artifact
-        if: ${{ env.KEYSTORE_BASE64 != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: ai-guitar-coach-release
@@ -124,8 +145,21 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Guitar AI Coach ${{ github.ref_name }}
+          body: |
+            ## Guitar AI Coach ${{ github.ref_name }}
+
+            Signeret release-APK til Android (bygget med `assembleRelease` - ikke en debug-APK).
+
+            ### Nyheder og rettelser
+            - **Amp & Tone:** guitar, pickupper og forstaerker gemmes nu korrekt mellem genstarter (autosave + "Udstyr gemt"-bekraeftelse)
+            - **Drejeknapper:** rettet vinkel (0 = kl. ~7, 5 = op, 10 = kl. ~5) og ny toggle til at vaelge liste i stedet for cirkulaere knapper
+            - **Tuner:** rettet "F-1"-visningen ved 117,6 Hz (viser nu A#2)
+            - **Coach:** bedre Markdown-rendering af fed, kursiv og bullets
+            - Generel Liquid Glass-polish og stoerre bund-clearance paa alle skaerme
+
+            Installér `guitar-ai-v<version>-release.apk` paa telefonen.
           files: |
-            app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
