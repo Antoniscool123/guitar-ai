@@ -24,7 +24,7 @@ data class AppSettings(
     val latencyCalibrationMs: Int = 0,
     val hapticsEnabled: Boolean = true,
     val temperature: Float = 0.6f,
-    val maxTokens: Int = 256,
+    val maxTokens: Int = 1024,
     val metronomeBpm: Int = 96,
     val tunerPreset: Tuning = Tuning.STANDARD,
     val referencePitchHz: Int = 440
@@ -47,7 +47,7 @@ class SettingsRepository(context: Context) {
             latencyCalibrationMs = prefs[K.latency] ?: 0,
             hapticsEnabled = prefs[K.haptics] ?: true,
             temperature = prefs[K.temperature] ?: 0.6f,
-            maxTokens = prefs[K.maxTokens] ?: 256,
+            maxTokens = prefs[K.maxTokens] ?: 1024,
             metronomeBpm = prefs[K.metronomeBpm] ?: 96,
             tunerPreset = runCatching {
                 Tuning.valueOf(prefs[K.tunerPreset] ?: Tuning.STANDARD.name)
@@ -86,7 +86,7 @@ class SettingsRepository(context: Context) {
         latencyCalibrationMs = this[K.latency] ?: 0,
         hapticsEnabled = this[K.haptics] ?: true,
         temperature = this[K.temperature] ?: 0.6f,
-        maxTokens = this[K.maxTokens] ?: 256,
+        maxTokens = this[K.maxTokens] ?: 1024,
         metronomeBpm = this[K.metronomeBpm] ?: 96,
         tunerPreset = runCatching { Tuning.valueOf(this[K.tunerPreset] ?: Tuning.STANDARD.name) }.getOrDefault(Tuning.STANDARD),
         referencePitchHz = this[K.referencePitch] ?: 440

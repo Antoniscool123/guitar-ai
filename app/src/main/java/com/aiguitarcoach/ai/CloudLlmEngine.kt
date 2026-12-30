@@ -111,11 +111,18 @@ internal object SseParser {
             val choices = obj.optJSONArray("choices") ?: return Event.Ignore
             if (choices.length() == 0) return Event.Ignore
             val first = choices.optJSONObject(0) ?: return Event.Ignore
-            val deltaContent = first.optJSONObject("delta")?.optString("content").orEmpty()
+            val delta = first.optJSONObject("delta")
+            // VIGTIGT: ved JSON-null i delta.content må optString IKKE bruges —
+            // Androids org.json kan returnere strengen "null" som tekst.
+            val deltaContent = if (delta != null && !delta.isNull("content")) {
+                extractText(delta.opt("content"))
+            } else {
+                ""
+            }
             val content = if (deltaContent.isNotEmpty()) {
                 deltaContent
             } else {
-                first.optJSONObject("message")?.optString("content").orEmpty()
+                first.optJSONObject("message")?.let { extractText(it.opt("content")) }.orEmpty()
             }
             if (content.isEmpty()) Event.Ignore else Event.Delta(content)
         } catch (_: Exception) {
@@ -144,15 +151,71 @@ internal object SseParser {
             val choices = obj.optJSONArray("choices") ?: return null
             if (choices.length() == 0) return null
             val first = choices.optJSONObject(0) ?: return null
-            first.optJSONObject("message")?.optString("content")?.takeIf { it.isNotEmpty() }
+            val message = first.optJSONObject("message") ?: return null
+            extractText(message.opt("content")).takeIf { it.isNotEmpty() }
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** Error-objekt i et ellers "vellykket" JSON-svar (HTTP 200 med fejl indeni), eller null. */
+    fun parseSingleError(body: String): String? = try {
+        val obj = JSONObject(body)
+        if (obj.has("error") && !obj.isNull("error")) {
+            val errObj = obj.optJSONObject("error")
+            errObj?.optString("message")?.takeIf { it.isNotEmpty() && it != "null" }
+                ?: obj.optString("error").takeIf { it.isNotEmpty() && it != "null" }
+                ?: "Ukendt provider-fejl"
+        } else {
+            null
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Udtræk tekst fra et content-felt: streng direkte; array af dele
+     * ({"type":"text","text":...} eller rene strenge) sammenkædes;
+     * JSON-null giver "" (aldrig strengen "null").
+     */
+    fun extractText(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> ""
+        is String -> value
+        is JSONArray -> (0 until value.length()).joinToString("") { i -> extractText(value.opt(i)) }
+        is JSONObject -> extractText(value.opt("text")).ifEmpty { extractText(value.opt("content")) }
+        else -> value.toString()
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 /** True hvis base-URL'en peger på Gemini (generativelanguage.googleapis.com). */
+/** Gyldige chat-roller — alt andet (fx blanke historik-bobler) filtreres før afsendelse. */
+private val VALID_MESSAGE_ROLES = setOf("system", "user", "assistant")
+
+/**
+ * Laveste max_tokens-loft for chat. Thinking-modeller (fx
+ * gemini-3.5-flash-lite) bruger en stor del af budgettet på skjulte
+ * thinking-tokens; med 256 kan hele svaret blive usynligt
+ * (finish_reason="length", 0 tegn) selvom forbindelsen virker.
+ */
+internal const val MIN_CHAT_MAX_TOKENS = 1024
+
+internal fun chatMaxTokens(settingsMaxTokens: Int): Int =
+    maxOf(settingsMaxTokens, MIN_CHAT_MAX_TOKENS)
+
+/** Præcis årsag til et tomt (0 tegn) HTTP 200-svar — til diagnose i stedet for uklar fallback. */
+internal fun emptyResponseReason(
+    finishReason: String?,
+    streamDetected: Boolean,
+    rawBodyBlank: Boolean
+): String = when {
+    finishReason == "length" ->
+        "finish_reason=length (max_tokens ramt — thinking-tokens brugte budgettet)"
+    streamDetected -> "ingen tekst-deltaer i SSE-strømmen"
+    rawBodyBlank -> "tom body (ingen data fra serveren)"
+    else -> "manglende choices/content i svaret"
+}
+
 internal fun isGeminiGenerativeHost(baseUrl: String): Boolean =
     runCatching { URL(baseUrl.trim()).host }.getOrNull() == "generativelanguage.googleapis.com"
 
@@ -173,8 +236,14 @@ internal fun buildChatBodyJson(
     omitSamplingParams: Boolean
 ): JSONObject {
     require(model.isNotBlank()) { "model må ikke være tom" }
+    // Ingen tomme content-strenge og kun gyldige roller ud ad døren
+    // (fx tomme historik-bobler fra tidligere fejl må ikke give HTTP 400).
+    val validMessages = messages.filter {
+        it.content.isNotBlank() && it.role in VALID_MESSAGE_ROLES
+    }
+    require(validMessages.isNotEmpty()) { "mindst én besked med indhold påkrævet" }
     val jsonMessages = JSONArray()
-    messages.forEach { msg ->
+    validMessages.forEach { msg ->
         jsonMessages.put(
             JSONObject()
                 .put("role", msg.role)
@@ -213,6 +282,17 @@ internal sealed interface AttemptResult {
         val errorType: String = "Exception"
     ) : AttemptResult
 
+    /**
+     * HTTP 200, men 0 synlige tekst-tegn (fx finish_reason="length" fordi
+     * thinking-tokens brugte hele max_tokens-budgettet, tom body, error-objekt
+     * eller ingen tekst-deltaer). Behandles som fejl med PRÆCIS diagnose —
+     * aldrig som tavs "succes" med tom boble.
+     */
+    data class EmptyResponse(
+        val reason: String,
+        val finishReason: String? = null
+    ) : AttemptResult
+
     data object Cancelled : AttemptResult
 }
 
@@ -237,6 +317,7 @@ internal fun cooldownMsFor(result: AttemptResult): Long = when (result) {
         else -> 60_000L
     }
     is AttemptResult.NetworkFailure -> 30_000L
+    is AttemptResult.EmptyResponse -> 0L // prøv næste provider/stream=false med det samme
     else -> 0L
 }
 
@@ -271,6 +352,11 @@ internal fun executeGeneration(
             is AttemptResult.NetworkFailure -> {
                 cooldowns[provider.providerId] = nowMs + cooldownMsFor(result)
                 lastError = result.message
+                lastHttpCode = null
+            }
+            is AttemptResult.EmptyResponse -> {
+                // 200 uden synlig tekst: fortsæt kæden i stedet for tom "succes".
+                lastError = "Tomt AI-svar (${result.reason})"
                 lastHttpCode = null
             }
         }
@@ -400,20 +486,36 @@ class CloudLlmEngine(
                 lastTtftMs = 0.0
                 val attempt = { provider: ResolvedProvider, delta: (String) -> Unit ->
                     configRepository.recordCall(provider.providerId)
-                    val result = httpAttempt(
+                    val forwardDelta: (String) -> Unit = { piece ->
+                        if (firstDeltaAtMs == 0L) {
+                            firstDeltaAtMs = System.currentTimeMillis()
+                            lastTtftMs = (firstDeltaAtMs - startedAtMs).toDouble()
+                        }
+                        delta(piece)
+                    }
+                    // Chat-loft mindst 1024: thinking-modeller kan ellers ramme
+                    // finish_reason=length med 0 synlige tegn (fx ved 256).
+                    val chatTokens = chatMaxTokens(settings.maxTokens)
+                    var result = httpAttempt(
                         provider = provider,
                         messages = messages,
                         temperature = settings.temperature,
-                        maxTokens = settings.maxTokens,
+                        maxTokens = chatTokens,
                         stream = true,
-                        onDelta = { piece ->
-                            if (firstDeltaAtMs == 0L) {
-                                firstDeltaAtMs = System.currentTimeMillis()
-                                lastTtftMs = (firstDeltaAtMs - startedAtMs).toDouble()
-                            }
-                            delta(piece)
-                        }
+                        onDelta = forwardDelta
                     )
+                    if (result is AttemptResult.EmptyResponse) {
+                        // Streaming gav tomt/ugyldigt (men ingen HTTP-fejl):
+                        // ét hurtigt ikke-streamende retry, før kæden går videre.
+                        result = httpAttempt(
+                            provider = provider,
+                            messages = messages,
+                            temperature = settings.temperature,
+                            maxTokens = chatTokens,
+                            stream = false,
+                            onDelta = forwardDelta
+                        )
+                    }
                     if (result is AttemptResult.Success) {
                         configRepository.recordTokens(
                             provider.providerId,
@@ -541,6 +643,10 @@ class CloudLlmEngine(
                 CloudTestResult.HttpError(result.code, result.retryAfterSec, result.errorBody)
             is AttemptResult.NetworkFailure ->
                 CloudTestResult.NetworkError(result.message, result.errorType)
+            is AttemptResult.EmptyResponse ->
+                // HTTP 200 uden indhold ved maxTokens=1 (thinking-modeller kan
+                // bruge det ene token på tænkning) beviser stadig forbindelse+nøgle.
+                CloudTestResult.Ok(elapsedMs)
             AttemptResult.Cancelled -> CloudTestResult.NetworkError("Annulleret", "Cancelled")
         }
     }
@@ -657,7 +763,7 @@ class CloudLlmEngine(
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Authorization", "Bearer ${provider.apiKey}")
-                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", if (stream) "text/event-stream" else "application/json")
             }
             currentConnection = connection
@@ -719,11 +825,33 @@ class CloudLlmEngine(
             if (!streamDetected) {
                 // Endpoint ignorerede stream=true og returnerede ét JSON-svar.
                 finishReason = SseParser.parseFinishReason(rawBody.toString()) ?: finishReason
-                val content = SseParser.parseSingleResponse(rawBody.toString())
+                val rawText = rawBody.toString()
+                SseParser.parseSingleError(rawText)?.let { errorMessage ->
+                    val masked = CloudTestMessages.snippet(errorMessage, provider.apiKey)
+                    return AttemptResult.EmptyResponse(
+                        reason = "error-objekt i svar: $masked",
+                        finishReason = finishReason
+                    )
+                }
+                val content = SseParser.parseSingleResponse(rawText)
                 if (content != null) {
                     text.append(content)
                     onDelta(content)
                 }
+            }
+            if (text.isBlank()) {
+                // HTTP 200 uden synlig tekst er IKKE en succes. Diagnosticér
+                // præcist (length/tom body/ingen deltaer), så kæden kan prøve
+                // næste provider eller stream=false-retry i stedet for en tavs
+                // tom boble eller uforklaret basis-fallback.
+                return AttemptResult.EmptyResponse(
+                    reason = emptyResponseReason(
+                        finishReason = finishReason,
+                        streamDetected = streamDetected,
+                        rawBodyBlank = rawBody.isBlank()
+                    ),
+                    finishReason = finishReason
+                )
             }
             return AttemptResult.Success(text.toString(), finishReason)
         } catch (_: StreamCancelledException) {

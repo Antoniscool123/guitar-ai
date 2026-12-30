@@ -163,9 +163,11 @@ class CoachViewModel(private val container: AppContainer) : ViewModel() {
             } catch (_: Exception) {
                 // Annulleret eller fejl → brug det vi nåede at streame.
             }
-            val finalText = doneText ?: builder.toString().ifBlank {
-                container.coachFallbackEngine.respond(text, payload, recent, settings.coachLanguage)
-            }
+            // Tom Done (0 tegn fra skyen) må aldrig blive en tom boble:
+            // brug det streamede, og ellers den lokale basis-coach som sidste udvej.
+            val finalText = doneText?.takeIf { it.isNotBlank() }
+                ?: builder.toString().takeIf { it.isNotBlank() }
+                ?: container.coachFallbackEngine.respond(text, payload, recent, settings.coachLanguage)
             val debug = if (settings.showDebugStats) buildDebugLine(tps, usedFallback, settings) else null
             val aiMsg = ChatMessage(
                 id = UUID.randomUUID().toString(),
