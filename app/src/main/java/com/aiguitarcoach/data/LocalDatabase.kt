@@ -75,6 +75,15 @@ class LocalDatabase(context: Context) :
                 db.execSQL("ALTER TABLE tone_presets ADD COLUMN sections_json TEXT NOT NULL DEFAULT '[]'")
             }
         }
+        // v5: guitar-knopper — gear får standard-labels (Volume/Tone), presets får tom liste.
+        if (oldVersion < 5) {
+            runCatching {
+                db.execSQL(
+                    "ALTER TABLE gear_profile ADD COLUMN guitar_knobs_json TEXT NOT NULL DEFAULT '[\"Volume\",\"Tone\"]'"
+                )
+                db.execSQL("ALTER TABLE tone_presets ADD COLUMN guitar_knobs_json TEXT NOT NULL DEFAULT '[]'")
+            }
+        }
     }
 
     /** Amp & Tone-tabeller (v3): gear-profil (singleton), pedaler, tone-presets. */
@@ -86,7 +95,8 @@ class LocalDatabase(context: Context) :
                 pickups TEXT NOT NULL DEFAULT '',
                 amp_name TEXT NOT NULL DEFAULT '',
                 amp_channels TEXT NOT NULL DEFAULT 'Clean, Crunch, Lead',
-                amp_knobs_json TEXT NOT NULL DEFAULT '[]'
+                amp_knobs_json TEXT NOT NULL DEFAULT '[]',
+                guitar_knobs_json TEXT NOT NULL DEFAULT '["Volume","Tone"]'
             )"""
         )
         db.execSQL(
@@ -110,6 +120,7 @@ class LocalDatabase(context: Context) :
                 amp_knobs_json TEXT NOT NULL DEFAULT '[]',
                 pedal_settings_json TEXT NOT NULL DEFAULT '[]',
                 sections_json TEXT NOT NULL DEFAULT '[]',
+                guitar_knobs_json TEXT NOT NULL DEFAULT '[]',
                 vibe TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )"""
@@ -259,12 +270,14 @@ class LocalDatabase(context: Context) :
         ).use { c ->
             if (c.moveToFirst()) {
                 val knobs = decodeKnobs(c.str("amp_knobs_json"))
+                val guitarKnobLabels = decodeStringList(c.str("guitar_knobs_json"))
                 gear = GearProfile(
                     guitarName = c.str("guitar_name"),
                     pickups = c.str("pickups"),
                     ampName = c.str("amp_name"),
                     ampChannels = c.str("amp_channels").ifBlank { "Clean, Crunch, Lead" },
                     ampKnobs = knobs.ifEmpty { defaultAmpKnobs() },
+                    guitarKnobs = guitarKnobLabels.ifEmpty { defaultGuitarKnobLabels() },
                     pedals = pedals
                 )
             }
@@ -280,6 +293,7 @@ class LocalDatabase(context: Context) :
             put("amp_name", profile.ampName)
             put("amp_channels", profile.ampChannels)
             put("amp_knobs_json", encodeKnobs(profile.ampKnobs))
+            put("guitar_knobs_json", encodeStringList(profile.guitarKnobs))
         }
         writableDatabase.insertWithOnConflict("gear_profile", null, values, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -346,6 +360,7 @@ class LocalDatabase(context: Context) :
                         guitarPickup = c.str("guitar_pickup"),
                         ampChannel = c.str("amp_channel").ifBlank { "Clean" },
                         ampKnobs = decodeKnobs(c.str("amp_knobs_json")),
+                        guitarKnobs = decodeKnobs(c.str("guitar_knobs_json")),
                         pedalSettings = decodePedalSettings(c.str("pedal_settings_json")),
                         sections = decodeToneSectionsJson(c.str("sections_json")),
                         vibe = c.str("vibe"),
@@ -380,6 +395,7 @@ class LocalDatabase(context: Context) :
         put("guitar_pickup", preset.guitarPickup)
         put("amp_channel", preset.ampChannel)
         put("amp_knobs_json", encodeKnobs(preset.ampKnobs))
+        put("guitar_knobs_json", encodeKnobs(preset.guitarKnobs))
         put("pedal_settings_json", encodePedalSettings(preset.pedalSettings))
         put("sections_json", encodeToneSectionsJson(preset.sections))
         put("vibe", preset.vibe)
@@ -394,12 +410,9 @@ class LocalDatabase(context: Context) :
     private fun decodeKnobs(json: String): List<AmpKnobSetting> =
         decodeAmpKnobsJson(json)
 
-    private fun encodeStringList(items: List<String>): String = JSONArray(items).toString()
+    private fun encodeStringList(items: List<String>): String = encodeStringListJson(items)
 
-    private fun decodeStringList(json: String): List<String> = runCatching {
-        val arr = JSONArray(json)
-        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-    }.getOrDefault(emptyList())
+    private fun decodeStringList(json: String): List<String> = decodeStringListJson(json)
 
     private fun encodePedalSettings(settings: List<PedalSetting>): String {
         val arr = JSONArray()
@@ -468,6 +481,6 @@ class LocalDatabase(context: Context) :
 
     companion object {
         const val DB_NAME = "guitar_coach.db"
-        const val DB_VERSION = 4
+        const val DB_VERSION = 5
     }
 }

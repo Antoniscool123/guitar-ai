@@ -135,6 +135,30 @@ fun defaultAmpKnobs(): List<AmpKnobSetting> = listOf(
     AmpKnobSetting("Master", 6f)
 )
 
+/** Standard-guitar-knopper til nye profiler og ældre rækker uden kolonnen (DB v5). */
+fun defaultGuitarKnobLabels(): List<String> = listOf("Volume", "Tone")
+
+/** Fornuftig standardværdi for en guitar-knop uden AI-forslag (0..10). */
+fun defaultGuitarKnobValue(label: String): Float {
+    val l = label.lowercase()
+    return when {
+        l.contains("vol") -> 8f
+        l.contains("gain") || l.contains("drive") || l.contains("preamp") -> 6f
+        l.contains("tone") || l.contains("klang") -> 7f
+        else -> 5f
+    }
+}
+
+/** JSON-encoding af en streng-liste (fx guitar-knop-labels til DB). */
+fun encodeStringListJson(items: List<String>): String = JSONArray(items).toString()
+
+/** Dekodér streng-liste fra JSON — tolerant: ugyldig/tom JSON giver tom liste. */
+fun decodeStringListJson(json: String): List<String> = runCatching {
+    if (json.isBlank()) return@runCatching emptyList()
+    val arr = JSONArray(json)
+    (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
+}.getOrDefault(emptyList())
+
 /** JSON-encoding af amp-knapper: [{"label":"Gain","value":7.5}] — bruges til DB-lagring. */
 fun encodeAmpKnobsJson(knobs: List<AmpKnobSetting>): String {
     val arr = JSONArray()
@@ -178,6 +202,8 @@ data class GearProfile(
     val ampName: String = "",
     val ampChannels: String = "Clean, Crunch, Lead",
     val ampKnobs: List<AmpKnobSetting> = defaultAmpKnobs(),
+    /** Guitarens egne knopper (labels, fx Volume/Tone) — kun dem indstiller AI'en på guitaren. */
+    val guitarKnobs: List<String> = defaultGuitarKnobLabels(),
     val pedals: List<PedalItem> = emptyList()
 ) {
     /** Kanaler som liste (trimmet, uden tomme entries). */
@@ -202,6 +228,8 @@ data class TonePreset(
     val guitarPickup: String = "",
     val ampChannel: String = "Clean",
     val ampKnobs: List<AmpKnobSetting> = emptyList(),
+    /** Guitar-indstillinger (Volume/Tone...) — tom for ældre presets uden feltet. */
+    val guitarKnobs: List<AmpKnobSetting> = emptyList(),
     val pedalSettings: List<PedalSetting> = emptyList(),
     val vibe: String = "",
     /** Sektioner i sangen (Intro/Verse/Solo...). Tom = ét samlet preset som før. */
@@ -218,6 +246,8 @@ data class ToneSection(
     val label: String,
     val ampChannel: String = "",
     val knobOverrides: List<AmpKnobSetting> = emptyList(),
+    /** Guitar-knop-overrides i sektionen (fx Volume op i solo) — kun egne guitar-knopper. */
+    val guitarKnobOverrides: List<AmpKnobSetting> = emptyList(),
     val activePedals: List<PedalSetting> = emptyList(),
     val tip: String = ""
 )
@@ -231,6 +261,12 @@ fun encodeToneSectionsJson(sections: List<ToneSection>): String {
             val obj = JSONObject().put("label", knob.label).put("value", knob.value.toDouble())
             if (knob.reason.isNotBlank()) obj.put("reason", knob.reason)
             knobs.put(obj)
+        }
+        val guitarKnobsArr = JSONArray()
+        for (knob in section.guitarKnobOverrides) {
+            val obj = JSONObject().put("label", knob.label).put("value", knob.value.toDouble())
+            if (knob.reason.isNotBlank()) obj.put("reason", knob.reason)
+            guitarKnobsArr.put(obj)
         }
         val pedals = JSONArray()
         for (pedal in section.activePedals) {
@@ -246,6 +282,7 @@ fun encodeToneSectionsJson(sections: List<ToneSection>): String {
                 .put("label", section.label)
                 .put("ampChannel", section.ampChannel)
                 .put("knobOverrides", knobs)
+                .put("guitarKnobOverrides", guitarKnobsArr)
                 .put("activePedals", pedals)
                 .put("tip", section.tip)
         )
@@ -268,6 +305,7 @@ fun decodeToneSectionsJson(json: String): List<ToneSection> = runCatching {
             label = label,
             ampChannel = obj.optString("ampChannel").trim(),
             knobOverrides = decodeAmpKnobsJson(obj.optJSONArray("knobOverrides")?.toString() ?: "[]"),
+            guitarKnobOverrides = decodeAmpKnobsJson(obj.optJSONArray("guitarKnobOverrides")?.toString() ?: "[]"),
             activePedals = decodeSectionPedals(obj.optJSONArray("activePedals")),
             tip = obj.optString("tip").trim()
         )
@@ -308,9 +346,28 @@ fun TonePreset.withSection(section: ToneSection?): TonePreset {
             }
         }
     }
+    val mergedGuitarKnobs = if (section.guitarKnobOverrides.isEmpty()) {
+        guitarKnobs
+    } else {
+        guitarKnobs.map { knob ->
+            val override = section.guitarKnobOverrides.firstOrNull {
+                it.label.equals(knob.label, ignoreCase = true)
+            }
+            if (override != null) {
+                AmpKnobSetting(
+                    knob.label,
+                    override.value.coerceIn(0f, 10f),
+                    override.reason.ifBlank { knob.reason }
+                )
+            } else {
+                knob
+            }
+        }
+    }
     return copy(
         ampChannel = section.ampChannel.ifBlank { ampChannel },
         ampKnobs = mergedKnobs,
+        guitarKnobs = mergedGuitarKnobs,
         pedalSettings = if (section.activePedals.isNotEmpty()) section.activePedals else pedalSettings
     )
 }
@@ -327,13 +384,20 @@ data class KnobDelta(
 )
 
 /** Union af knapper fra A og B (A-rækkefølge først); changed = værdierne er forskellige (inkl. manglende). */
-fun knobDeltasBetween(a: TonePreset, b: TonePreset): List<KnobDelta> {
-    val labels = a.ampKnobs.map { it.label } + b.ampKnobs.map { it.label }.filter { bLabel ->
-        a.ampKnobs.none { it.label.equals(bLabel, ignoreCase = true) }
+fun knobDeltasBetween(a: TonePreset, b: TonePreset): List<KnobDelta> =
+    knobDeltasForLists(a.ampKnobs, b.ampKnobs)
+
+/** Samme delta-logik for guitar-knopper (A/B-diff på guitarens Volume/Tone...). */
+fun guitarKnobDeltasBetween(a: TonePreset, b: TonePreset): List<KnobDelta> =
+    knobDeltasForLists(a.guitarKnobs, b.guitarKnobs)
+
+fun knobDeltasForLists(aKnobs: List<AmpKnobSetting>, bKnobs: List<AmpKnobSetting>): List<KnobDelta> {
+    val labels = aKnobs.map { it.label } + bKnobs.map { it.label }.filter { bLabel ->
+        aKnobs.none { it.label.equals(bLabel, ignoreCase = true) }
     }
     return labels.map { label ->
-        val aValue = a.ampKnobs.firstOrNull { it.label.equals(label, ignoreCase = true) }?.value
-        val bValue = b.ampKnobs.firstOrNull { it.label.equals(label, ignoreCase = true) }?.value
+        val aValue = aKnobs.firstOrNull { it.label.equals(label, ignoreCase = true) }?.value
+        val bValue = bKnobs.firstOrNull { it.label.equals(label, ignoreCase = true) }?.value
         KnobDelta(
             label = label,
             aValue = aValue,
@@ -410,6 +474,11 @@ fun fallbackKnobReason(label: String, value: Float, da: Boolean): String {
             "Reverb $v giver rumklang og dybde — som at spille i et større lokale."
         } else {
             "Reverb $v adds space and depth — like playing in a bigger room."
+        }
+        l.contains("tone") || l.contains("klang") -> if (da) {
+            "Tone $v skærer de lyse frekvenser fra — ned giver rund og varm lyd, op giver klarhed og bid."
+        } else {
+            "Tone $v rolls off the high frequencies — down is rounder and warmer, up adds clarity and bite."
         }
         l.contains("mast") -> if (da) {
             "Master $v er sluttrinets lydstyrke; den ændrer ikke klangen, bare hvor højt det spiller."

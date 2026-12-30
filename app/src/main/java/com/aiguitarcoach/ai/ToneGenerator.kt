@@ -7,6 +7,7 @@ import com.aiguitarcoach.data.PedalSetting
 import com.aiguitarcoach.data.ToneSection
 import com.aiguitarcoach.data.TonePreset
 import com.aiguitarcoach.data.defaultAmpKnobs
+import com.aiguitarcoach.data.defaultGuitarKnobValue
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -212,7 +213,7 @@ class ToneGenerator(
                     "required",
                     JSONArray()
                         .put("label").put("ampChannel").put("knobOverrides")
-                        .put("activePedals").put("tip")
+                        .put("guitarKnobOverrides").put("activePedals").put("tip")
                 )
                 .put(
                     "properties",
@@ -221,6 +222,10 @@ class ToneGenerator(
                         .put("ampChannel", JSONObject().put("type", "string"))
                         .put(
                             "knobOverrides",
+                            JSONObject().put("type", "array").put("items", knobSchema)
+                        )
+                        .put(
+                            "guitarKnobOverrides",
                             JSONObject().put("type", "array").put("items", knobSchema)
                         )
                         .put(
@@ -251,7 +256,7 @@ class ToneGenerator(
                     JSONArray()
                         .put("title").put("songName").put("artist").put("notes")
                         .put("guitarPickup").put("ampChannel").put("ampKnobs")
-                        .put("pedalSettings").put("vibe").put("sections")
+                        .put("pedalSettings").put("vibe").put("sections").put("guitarKnobs")
                 )
                 .put(
                     "properties",
@@ -269,6 +274,10 @@ class ToneGenerator(
                         .put(
                             "pedalSettings",
                             JSONObject().put("type", "array").put("items", pedalSchema)
+                        )
+                        .put(
+                            "guitarKnobs",
+                            JSONObject().put("type", "array").put("items", knobSchema)
                         )
                         .put("vibe", JSONObject().put("type", "string"))
                         .put(
@@ -298,6 +307,8 @@ class ToneGenerator(
             }
             return "Guitar: ${gear.guitarName.ifBlank { "(unknown)" }} | " +
                 "Pickups: ${gear.pickups.ifBlank { "(unknown)" }}\n" +
+                "Guitar knobs (ONLY these labels, values 0-10): " +
+                gear.guitarKnobs.joinToString(", ").ifBlank { "(none)" } + "\n" +
                 "Amp: ${gear.ampName.ifBlank { "(unknown)" }} | " +
                 "Channels: ${gear.channels.joinToString(", ").ifBlank { "Clean, Crunch, Lead" }}\n" +
                 "Amp knobs (ONLY these labels, values 0-10): " +
@@ -310,23 +321,27 @@ class ToneGenerator(
             val gear = gearSummary(request.gear)
             return if (language == CoachLanguage.DANSK) {
                 "Du er en erfaren guitar-tonemester. Svar KUN med json (ingen markdown-fences, ingen forklaring).\n" +
-                    "Præcis struktur: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"kort forklaring\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5,\"reason\":\"Hmm...\"}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"sections\":[{\"label\":\"Intro\",\"ampChannel\":\"Clean\",\"knobOverrides\":[{\"label\":\"Gain\",\"value\":3,\"reason\":\"...\"}],\"activePedals\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":false}],\"tip\":\"Kort tip\"}],\"vibe\":\"Metal\"}\n" +
+                    "Præcis struktur: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"kort forklaring\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5,\"reason\":\"Hmm...\"}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"sections\":[{\"label\":\"Intro\",\"ampChannel\":\"Clean\",\"knobOverrides\":[{\"label\":\"Gain\",\"value\":3,\"reason\":\"...\"}],\"guitarKnobOverrides\":[{\"label\":\"Volume\",\"value\":6,\"reason\":\"...\"}],\"activePedals\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":false}],\"tip\":\"Kort tip\"}],\"guitarKnobs\":[{\"label\":\"Volume\",\"value\":8.5,\"reason\":\"...\"}],\"vibe\":\"Metal\"}\n" +
                     "Brugerens gear:\n$gear\n" +
                     "Regler: Brug KUN amp-knapperne på listen ovenfor (præcis samme labels) med talværdier 0-10. " +
                     "Brug KUN pedaler, brugeren ejer (præcis samme navne); pedalSettings må kun indeholde dem, og settings skal beskrive knap-positioner (fx \"Drive 6, Tone 5, Level 4\"). " +
                     "ampChannel skal være én af kanalerne. guitarPickup beskriver pickup-positionen (fx \"Bridge Humbucker\", \"Neck Single-Coil\", \"Bridge + Middle (Position 2)\") ud fra brugerens pickup-konfiguration. " +
                     "notes: 1-2 korte sætninger på dansk om, hvordan lyden rammes (pickup-valg + kanals karakter). " +
                     "Hver ampKnob skal have et reason-felt: 1 kort sætning på dansk om, hvorfor netop denne værdi passer (fx \"Mid ned på 3 for den tøre 80'er-metal-lyd\"). " +
+                    "guitarKnobs: indstil KUN guitarens egne knopper fra listen (præcis samme labels, fx Volume: 8.5, Tone: 6.5) med reason pr. knap — tom liste, hvis guitaren ingen knopper har. " +
+                    "guitarKnobOverrides i sektioner: hæv/sænk guitar-knopper pr. sektion (fx Volume 6 i intro/vers og 10 i solo), kun ved behov. " +
                     "sections: Hvis sangen har tydelige dele (fx intro/vers/omkvæd/solo), returnér 2-4 sektioner med label, ampChannel, knobOverrides (KUN de knapper der ændres i sektionen, med reason), activePedals (hvilke af brugerens pedaler der er ON/OFF i sektionen) og tip (1 kort praktisk tip). Ellers tom liste []."
             } else {
                 "You are an experienced guitar tone expert. Reply ONLY with json (no markdown fences, no explanation).\n" +
-                    "Exact structure: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"short explanation\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5,\"reason\":\"Hmm...\"}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"sections\":[{\"label\":\"Intro\",\"ampChannel\":\"Clean\",\"knobOverrides\":[{\"label\":\"Gain\",\"value\":3,\"reason\":\"...\"}],\"activePedals\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":false}],\"tip\":\"Kort tip\"}],\"vibe\":\"Metal\"}\n" +
+                    "Exact structure: {\"title\":\"...\",\"songName\":\"...\",\"artist\":\"...\",\"notes\":\"short explanation\",\"guitarPickup\":\"Bridge Humbucker\",\"ampChannel\":\"Lead\",\"ampKnobs\":[{\"label\":\"Gain\",\"value\":7.5,\"reason\":\"Hmm...\"}],\"pedalSettings\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":true,\"settings\":\"Drive 7, Tone 5\"}],\"sections\":[{\"label\":\"Intro\",\"ampChannel\":\"Clean\",\"knobOverrides\":[{\"label\":\"Gain\",\"value\":3,\"reason\":\"...\"}],\"guitarKnobOverrides\":[{\"label\":\"Volume\",\"value\":6,\"reason\":\"...\"}],\"activePedals\":[{\"pedalName\":\"Tube Screamer\",\"enabled\":false}],\"tip\":\"Kort tip\"}],\"guitarKnobs\":[{\"label\":\"Volume\",\"value\":8.5,\"reason\":\"...\"}],\"vibe\":\"Metal\"}\n" +
                     "The user's gear:\n$gear\n" +
                     "Rules: Use ONLY the amp knobs listed above (exact same labels) with numeric values 0-10. " +
                     "Use ONLY pedals the user owns (exact same names); pedalSettings may contain only those, and settings must describe knob positions (e.g. \"Drive 6, Tone 5, Level 4\"). " +
                     "ampChannel must be one of the channels. guitarPickup describes the pickup position (e.g. \"Bridge Humbucker\", \"Neck Single-Coil\", \"Bridge + Middle (Position 2)\") based on the user's pickup configuration. " +
                     "notes: 1-2 short sentences in English on how to dial in the sound (pickup choice + channel character). " +
                     "Every ampKnob must have a reason field: 1 short sentence in English on why exactly this value fits (e.g. \"Mid down to 3 for that dry 80s metal sound\"). " +
+                    "guitarKnobs: set ONLY the guitar's own knobs from the list (exact same labels, e.g. Volume: 8.5, Tone: 6.5) with a reason per knob — empty array if the guitar has no knobs. " +
+                    "guitarKnobOverrides in sections: raise/lower guitar knobs per section (e.g. Volume 6 in intro/verse and 10 in the solo), only when it matters. " +
                     "sections: If the song has distinct parts (e.g. intro/verse/chorus/solo), return 2-4 sections with label, ampChannel, knobOverrides (ONLY the knobs that change in that section, with reason), activePedals (which of the user's pedals are ON/OFF in the section) and tip (1 short practical tip). Otherwise an empty array []."
             }
         }
@@ -412,6 +427,7 @@ class ToneGenerator(
                     .ifBlank { gear.pickups.trim() },
                 ampChannel = mainChannel,
                 ampKnobs = reconcileKnobs(obj.optJSONArray("ampKnobs"), gear),
+                guitarKnobs = reconcileGuitarKnobs(obj.optJSONArray("guitarKnobs"), gear),
                 pedalSettings = mainPedals,
                 vibe = vibe,
                 sections = reconcileSections(obj.optJSONArray("sections"), gear, mainChannel, mainPedals)
@@ -486,6 +502,59 @@ class ToneGenerator(
         }
 
         /**
+         * Afstem AI-guitar-knopper mod gear: kun brugerens egne guitar-knopper
+         * (labels) indstilles; manglende knop får standardværdien pr. label.
+         * Guitaren uden knopper (tom liste) giver altid tomt preset-felt.
+         */
+        fun reconcileGuitarKnobs(aiKnobs: JSONArray?, gear: GearProfile): List<AmpKnobSetting> {
+            if (gear.guitarKnobs.isEmpty()) return emptyList()
+            val byLowerLabel = linkedMapOf<String, Triple<String, Float, String>>()
+            if (aiKnobs != null) {
+                for (i in 0 until aiKnobs.length()) {
+                    val item = aiKnobs.optJSONObject(i) ?: continue
+                    val label = item.optString("label").trim()
+                    if (label.isBlank()) continue
+                    val raw = item.optDouble("value", Double.NaN)
+                    if (raw.isNaN()) continue
+                    byLowerLabel[label.lowercase()] = Triple(
+                        label,
+                        raw.toFloat().coerceIn(0f, 10f),
+                        item.optString("reason").trim()
+                    )
+                }
+            }
+            return gear.guitarKnobs.map { label ->
+                val ai = byLowerLabel[label.lowercase()]
+                AmpKnobSetting(
+                    label = label,
+                    value = ai?.second ?: defaultGuitarKnobValue(label),
+                    reason = ai?.third.orEmpty()
+                )
+            }
+        }
+
+        /** Parsing af sektion-guitar-overrides: kun brugerens egne guitar-knopper (clampet 0..10). */
+        fun parseGuitarKnobOverrides(aiKnobs: JSONArray?, gear: GearProfile): List<AmpKnobSetting> {
+            if (aiKnobs == null) return emptyList()
+            val ownedByLower = gear.guitarKnobs.associateBy { it.lowercase() }
+            val out = linkedMapOf<String, AmpKnobSetting>()
+            for (i in 0 until aiKnobs.length()) {
+                val item = aiKnobs.optJSONObject(i) ?: continue
+                val label = item.optString("label").trim()
+                if (label.isBlank()) continue
+                val raw = item.optDouble("value", Double.NaN)
+                if (raw.isNaN()) continue
+                val canonical = ownedByLower[label.lowercase()] ?: continue
+                out[canonical.lowercase()] = AmpKnobSetting(
+                    canonical,
+                    raw.toFloat().coerceIn(0f, 10f),
+                    item.optString("reason").trim()
+                )
+            }
+            return out.values.toList()
+        }
+
+        /**
          * Afstem sektioner mod gear: kanal normaliseres (tom = hoved-kanalen),
          * overrides begrænses til brugerens knapper, pedal-tilstande flettes ind
          * over hoved-presettet (ukendte pedaler droppes). Maks 6 sektioner.
@@ -522,6 +591,7 @@ class ToneGenerator(
                         label = label.take(30),
                         ampChannel = if (rawChannel.isBlank()) mainChannel else normalizeChannel(rawChannel, gear),
                         knobOverrides = parseKnobOverrides(item.optJSONArray("knobOverrides"), gear),
+                        guitarKnobOverrides = parseGuitarKnobOverrides(item.optJSONArray("guitarKnobOverrides"), gear),
                         activePedals = mainPedals.map { pedalsByLower[it.pedalName.lowercase()] ?: it },
                         tip = item.optString("tip").trim().take(160)
                     )
@@ -634,6 +704,16 @@ class ToneGenerator(
                 )
             }
 
+            val guitarKnobs = gear.guitarKnobs.map { label ->
+                val value = when {
+                    label.lowercase().contains("vol") -> if (vibe == "Clean") 7f else 8.5f
+                    label.lowercase().contains("gain") || label.lowercase().contains("drive") ||
+                        label.lowercase().contains("preamp") -> template.gain
+                    else -> defaultGuitarKnobValue(label)
+                }
+                AmpKnobSetting(label, value)
+            }
+
             val guitarPickup = when {
                 gear.pickups.isBlank() -> "Bridge"
                 vibe == "Clean" -> "Neck"
@@ -654,6 +734,7 @@ class ToneGenerator(
                 guitarPickup = guitarPickup,
                 ampChannel = normalizeChannel(template.channel, gear),
                 ampKnobs = knobs,
+                guitarKnobs = guitarKnobs,
                 pedalSettings = pedalSettings,
                 vibe = vibe
             )
