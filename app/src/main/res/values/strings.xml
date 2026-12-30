@@ -25,6 +25,8 @@
     <string name="coach_placeholder">Spørg din coach om teknik, riffs eller øvelser…</string>
     <string name="coach_basis_mode">Basis-mode</string>
     <string name="coach_ready">Klar offline</string>
+    <string name="coach_online">Online</string>
+    <string name="coach_offline_basis">Offline · Basis</string>
     <string name="coach_suggestion_1">Byg en 10 min warm-up</string>
     <string name="coach_suggestion_2">Analysér min sidste session</string>
     <string name="coach_suggestion_3">Hvordan får jeg renere power chords?</string>
