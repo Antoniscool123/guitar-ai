@@ -254,7 +254,7 @@ internal fun parseInline(input: String, codeBackground: Color): AnnotatedString 
             input.startsWith("**", i) -> {
                 val end = input.indexOf("**", i + 2)
                 if (end > i + 2) {
-                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                         append(input.substring(i + 2, end))
                     }
                     end + 2

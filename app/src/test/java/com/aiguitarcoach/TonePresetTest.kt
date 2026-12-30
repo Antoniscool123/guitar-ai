@@ -95,7 +95,9 @@ class TonePresetTest {
         assertEquals("Clean", ToneGenerator.normalizeChannel("Ukendt kanal", gear))
         assertEquals("Clean", ToneGenerator.normalizeChannel("", gear))
         val noChannels = GearProfile(ampChannels = "")
-        assertEquals("Clean", ToneGenerator.normalizeChannel("Lead", noChannels))
+        // Uden definerede kanaler bruges standardlisten Clean/Crunch/Lead.
+        assertEquals("Lead", ToneGenerator.normalizeChannel("Lead", noChannels))
+        assertEquals("Clean", ToneGenerator.normalizeChannel("Ukendt", noChannels))
     }
 
     @Test
