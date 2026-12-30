@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -236,13 +239,15 @@ fun CoachScreen(
                     }
                 }
             } else {
+                val density = LocalDensity.current
+                val systemNavBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
                         start = spacing.screenHorizontal,
                         end = spacing.screenHorizontal,
                         top = spacing.md,
-                        bottom = spacing.coachBottomClearance
+                        bottom = spacing.coachBottomClearance + systemNavBottom
                     ),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {

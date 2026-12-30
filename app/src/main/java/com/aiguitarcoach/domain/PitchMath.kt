@@ -31,7 +31,8 @@ object PitchMath {
 
     fun noteName(midi: Int): String {
         val name = NOTE_NAMES[((midi % 12) + 12) % 12]
-        val octave = midi / 12 - 1
+        // floorDiv (ikke trunkering mod nul), så oktaven også er korrekt for midi < 0.
+        val octave = Math.floorDiv(midi, 12) - 1
         return "$name$octave"
     }
 

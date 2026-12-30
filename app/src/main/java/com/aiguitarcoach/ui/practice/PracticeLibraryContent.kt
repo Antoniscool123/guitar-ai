@@ -36,7 +36,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +48,9 @@ import com.aiguitarcoach.R
 import com.aiguitarcoach.data.Exercise
 import com.aiguitarcoach.data.ExerciseCategory
 import com.aiguitarcoach.data.ExerciseRecord
+import com.aiguitarcoach.ui.components.AiSparkButton
 import com.aiguitarcoach.ui.components.FilterChipPill
+import com.aiguitarcoach.ui.components.PillVisual
 import com.aiguitarcoach.ui.components.TonalPillButton
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
@@ -92,14 +97,15 @@ fun PracticeLibraryContent(
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
-            TonalPillButton(
+            AiSparkButton(
                 text = stringResource(R.string.practice_new_ai),
                 onClick = onNewAiExercise
             )
             Spacer(modifier = Modifier.width(8.dp))
             TonalPillButton(
                 text = stringResource(R.string.practice_import),
-                onClick = onImportClick
+                onClick = onImportClick,
+                visual = PillVisual.SECONDARY
             )
         }
 
@@ -155,12 +161,14 @@ fun PracticeLibraryContent(
                 CircularProgressIndicator(color = scheme.onSurfaceVariant)
             }
         } else {
+            val density = LocalDensity.current
+            val systemNavBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
             LazyColumn(
                 contentPadding = PaddingValues(
                     start = spacing.screenHorizontal,
                     end = spacing.screenHorizontal,
                     top = spacing.sm,
-                    bottom = spacing.listBottomClearance
+                    bottom = spacing.listBottomClearance + systemNavBottom
                 ),
                 verticalArrangement = Arrangement.spacedBy(spacing.cardGap)
             ) {
@@ -218,10 +226,11 @@ private fun ExerciseCard(
                     text = exercise.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = scheme.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 if (isCustom) {
                     Surface(
                         shape = GuitarShapes.Pill,

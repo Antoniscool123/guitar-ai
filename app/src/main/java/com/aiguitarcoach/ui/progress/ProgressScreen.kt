@@ -2,6 +2,14 @@ package com.aiguitarcoach.ui.progress
 
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +25,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -33,7 +45,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,6 +72,7 @@ fun ProgressScreen(
     viewModel: ProgressViewModel,
     onPracticeExercise: (Exercise) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPractice: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
@@ -86,12 +102,15 @@ fun ProgressScreen(
             }
         }
 
+        val density = LocalDensity.current
+        val systemNavBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+
         LazyColumn(
             contentPadding = PaddingValues(
                 start = spacing.screenHorizontal,
                 end = spacing.screenHorizontal,
                 top = spacing.sm,
-                bottom = spacing.listBottomClearance
+                bottom = spacing.listBottomClearance + systemNavBottom
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.sectionGap)
         ) {
@@ -101,16 +120,22 @@ fun ProgressScreen(
                     KpiCard(
                         label = stringResource(R.string.progress_week_time),
                         value = "${state.weekMinutes} min",
+                        sublabel = stringResource(R.string.progress_week_sub),
+                        icon = Icons.Rounded.Schedule,
                         modifier = Modifier.weight(1f)
                     )
                     KpiCard(
                         label = stringResource(R.string.progress_streak),
                         value = "${state.streakDays} dage",
+                        sublabel = stringResource(R.string.progress_streak_sub),
+                        icon = Icons.Rounded.Whatshot,
                         modifier = Modifier.weight(1f)
                     )
                     KpiCard(
                         label = stringResource(R.string.progress_total),
                         value = "${state.totalSessions}",
+                        sublabel = stringResource(R.string.progress_total_sub),
+                        icon = Icons.Rounded.Layers,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -136,7 +161,11 @@ fun ProgressScreen(
                             )
                         }
                     }
-                    ProgressChartCanvas(values = state.chartValues)
+                    if (state.chartValues.isEmpty()) {
+                        EmptyProgressChartCard(onOpenPractice = onOpenPractice)
+                    } else {
+                        ProgressChartCanvas(values = state.chartValues)
+                    }
                 }
             }
 
@@ -331,15 +360,119 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun KpiCard(label: String, value: String, modifier: Modifier = Modifier) {
+private fun KpiCard(
+    label: String,
+    value: String,
+    sublabel: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier
+) {
     val scheme = MaterialTheme.colorScheme
     LiquidGlassCard(
         modifier = modifier,
         contentPadding = PaddingValues(14.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHigh.copy(alpha = 0.7f))
+                        .border(BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(value, style = tabularStyle(MaterialTheme.typography.headlineSmall), color = scheme.onSurface, maxLines = 1)
+            Text(
+                sublabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** Tom graf-tilstand: Liquid Glass-kort med svagt akse-gitter, centrisk besked
+ *  og direkte genvej til Øv — i stedet for en flad tom firkant. */
+@Composable
+private fun EmptyProgressChartCard(onOpenPractice: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(190.dp)) {
+            // Svagt graf-gitter (dage × BPM) i baggrunden.
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val gridColor = scheme.outlineVariant.copy(alpha = 0.28f)
+                val cols = 6
+                val rows = 4
+                for (c in 1 until cols) {
+                    val x = size.width * c / cols
+                    drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                }
+                for (r in 1 until rows) {
+                    val y = size.height * r / rows
+                    drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                }
+                drawLine(
+                    scheme.outlineVariant.copy(alpha = 0.45f),
+                    Offset(0f, size.height - 1.dp.toPx()),
+                    Offset(size.width, size.height - 1.dp.toPx()),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHigh.copy(alpha = 0.75f))
+                        .border(BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f)), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.progress_chart_empty),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                TonalPillButton(
+                    text = stringResource(R.string.progress_start_first),
+                    onClick = onOpenPractice
+                )
+            }
         }
     }
 }

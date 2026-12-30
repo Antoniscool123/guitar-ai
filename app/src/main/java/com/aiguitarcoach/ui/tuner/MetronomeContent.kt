@@ -1,6 +1,7 @@
 package com.aiguitarcoach.ui.tuner
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -22,10 +24,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,15 +35,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
 import com.aiguitarcoach.audio.MetronomeEngine
 import com.aiguitarcoach.audio.Subdivision
+import com.aiguitarcoach.ui.components.GlassSlider
 import com.aiguitarcoach.ui.components.LiquidGlassChip
 import com.aiguitarcoach.ui.components.glassPressScale
 import com.aiguitarcoach.ui.components.glassSpecularBorder
@@ -109,10 +112,23 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
                         }
                         .drawBehind {
                             if (active) {
+                                // Blød lysende glød omkring det aktive slag.
                                 drawCircle(
-                                    color = dotColor.copy(alpha = 0.30f),
-                                    radius = size.minDimension * 1.15f
+                                    color = dotColor.copy(alpha = 0.42f),
+                                    radius = size.minDimension * 1.45f
                                 )
+                                if (beat == 0) {
+                                    // Ekstra fremhævelse på slag 1: bred halo + tynd ring.
+                                    drawCircle(
+                                        color = dotColor.copy(alpha = 0.16f),
+                                        radius = size.minDimension * 2.1f
+                                    )
+                                    drawCircle(
+                                        color = dotColor.copy(alpha = 0.55f),
+                                        radius = size.minDimension * 1.05f,
+                                        style = Stroke(width = 1.5.dp.toPx())
+                                    )
+                                }
                             }
                         }
                         .clip(GuitarShapes.Pill)
@@ -164,15 +180,10 @@ fun MetronomeContent(state: TunerUiState, viewModel: TunerViewModel, modifier: M
 
         // Slider 40–240 + Tap
         Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            Slider(
+            GlassSlider(
                 value = state.bpm.toFloat(),
-                onValueChange = { viewModel.setBpm(it.toInt()) },
                 valueRange = 40f..240f,
-                colors = SliderDefaults.colors(
-                    thumbColor = colors.aiGradient[1],
-                    activeTrackColor = colors.aiGradient[1],
-                    inactiveTrackColor = scheme.surfaceContainerHigh
-                )
+                onValueChange = { viewModel.setBpm(it.toInt()) }
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("40", style = tabularStyle(MaterialTheme.typography.labelSmall), color = scheme.onSurfaceVariant)
@@ -266,6 +277,64 @@ private fun ToggleRow(label: String, checked: Boolean, onCheckedChange: (Boolean
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = scheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        GlassToggle(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** Slank glas-toggle: smalt afdæmpet spor med accent-gradient ved tilstand
+ *  og en lille hvid thumb — erstatter den store hvide Material-switch. */
+@Composable
+private fun GlassToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = GuitarTheme.colors
+    val toggleSource = remember { MutableInteractionSource() }
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 20.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "glass_toggle_thumb"
+    )
+    Box(
+        modifier = Modifier
+            .size(width = 46.dp, height = 26.dp)
+            .clip(GuitarShapes.Pill)
+            .background(
+                if (checked) Brush.horizontalGradient(colors.aiGradient)
+                else Brush.verticalGradient(
+                    listOf(
+                        scheme.surfaceContainerHigh,
+                        scheme.surfaceContainerHigh.copy(alpha = 0.8f)
+                    )
+                )
+            )
+            .border(
+                BorderStroke(
+                    1.dp,
+                    if (checked) colors.aiGradient[1].copy(alpha = 0.55f)
+                    else scheme.outlineVariant.copy(alpha = 0.6f)
+                ),
+                GuitarShapes.Pill
+            )
+            .glassSpecularBorder(
+                13.dp,
+                Color.White.copy(alpha = 0.3f),
+                scheme.outlineVariant.copy(alpha = 0.4f)
+            )
+            .clickable(interactionSource = toggleSource, indication = null, role = Role.Switch) {
+                onCheckedChange(!checked)
+            }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)), CircleShape)
+        )
     }
 }

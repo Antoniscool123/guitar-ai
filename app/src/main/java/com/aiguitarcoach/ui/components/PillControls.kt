@@ -6,16 +6,22 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.ui.theme.GuitarShapes
@@ -129,4 +141,176 @@ fun FilterChipPill(
         onClick = onClick,
         modifier = modifier
     )
+}
+
+/**
+ * AI-handlingsknap: frostet accent-glas (AI-gradient ved lav alpha over
+ * glasfyld) med tynd lyskant og Gemini-stjerne foran teksten — bevidst
+ * lettere end den massive PRIMARY-pille. Bruges til "Ny AI-øvelse" og
+ * tone-generering. Viser spinner i stedet for stjerne ved loading.
+ */
+@Composable
+fun AiSparkButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    loading: Boolean = false
+) {
+    val colors = GuitarTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val isDark = colors.isDark
+    val interactionSource = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
+    val clickableEnabled = enabled && !loading
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .then(if (clickableEnabled) Modifier.glassPressScale(interactionSource) else Modifier)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .clip(GuitarShapes.Pill)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        scheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.85f else 0.9f),
+                        scheme.surfaceContainerHigh.copy(alpha = if (isDark) 0.62f else 0.7f)
+                    )
+                )
+            )
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        colors.aiGradient[0].copy(alpha = 0.30f),
+                        colors.aiGradient[1].copy(alpha = 0.30f)
+                    )
+                )
+            )
+            .glassSpecularBorder(
+                24.dp,
+                Color.White.copy(alpha = if (isDark) 0.35f else 0.6f),
+                colors.aiGradient[1].copy(alpha = 0.55f)
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                enabled = clickableEnabled
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = scheme.onSurface
+                )
+            } else {
+                AiSparkIcon(size = 18.dp)
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Slank glas-slider: tyndt afrundet spor med diskret AI-gradient-fyld og
+ * en rund glødende thumb (halo + lys kant). Håndterer både tap og drag.
+ */
+@Composable
+fun GlassSlider(
+    value: Float,
+    valueRange: ClosedFloatingRange<Float>,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = GuitarTheme.colors
+    val min = valueRange.start
+    val max = valueRange.endInclusive
+    val fraction = if (max > min) ((value - min) / (max - min)).coerceIn(0f, 1f) else 0f
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(40.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Diskret spor med accent-fyld ud til aktuel værdi.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(GuitarShapes.Pill)
+                .background(scheme.surfaceContainerHigh)
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(fraction)
+                        .fillMaxHeight()
+                        .background(Brush.horizontalGradient(colors.aiGradient))
+                )
+            }
+        }
+
+        // Glødende thumb: blød halo bag en rund knop med lys kant.
+        val thumbSize = 22.dp
+        Box(
+            modifier = Modifier
+                .offset(x = (maxWidth - thumbSize) * fraction)
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(colors.aiGradient[1].copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                colors.aiGradient[1],
+                                colors.aiGradient[1].copy(alpha = 0.85f)
+                            )
+                        )
+                    )
+                    .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+            )
+        }
+
+        // Gestuslag: tryk/drag mappes lineært til værdien.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(min, max) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.pressed && size.width > 0) {
+                                val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                                onValueChange(min + f * (max - min))
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+        )
+    }
 }

@@ -138,10 +138,10 @@ class TunerViewModel(private val container: AppContainer) : ViewModel() {
             PitchMath.openMidi(s, tuning)
         }
         val measuredMidiFloat = PitchMath.freqToMidiFloat(result.frequencyHz)
-        val targetMidi = targetMidiForLocked ?: measuredMidiFloat.toInt().let { nearest ->
-            // Nærmeste åbne streng som kandidat-lås (for string-chips).
-            (1..6).minByOrNull { kotlin.math.abs(PitchMath.openMidi(it, tuning) - nearest) } ?: nearest
-        }
+        // Vist tone = nærmeste kromatiske tone (med korrekt afrunding til nærmeste midi).
+        // Tidligere blev strengnummeret (1..6) fra minByOrNull brugt som MIDI-værdi,
+        // så fx 117,6 Hz (A#2) blev vist som "F-1".
+        val targetMidi = targetMidiForLocked ?: PitchMath.freqToMidi(result.frequencyHz)
         val targetHz = PitchMath.midiToFreq(targetMidi) * (refHz / 440.0)
         val cents = PitchMath.centsOffset(result.frequencyHz, targetHz).toFloat()
         val isLocked = kotlin.math.abs(cents) <= 5f

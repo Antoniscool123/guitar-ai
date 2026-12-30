@@ -183,7 +183,8 @@ class MainActivity : ComponentActivity() {
                             ProgressScreen(
                                 viewModel = progressViewModel,
                                 onPracticeExercise = { exercise -> openPracticeDirectly(exercise) },
-                                onOpenSettings = { openSettings() }
+                                onOpenSettings = { openSettings() },
+                                onOpenPractice = { navigateMain(MainNavDestination.PRACTICE) }
                             )
                         }
                         composable(AppDestination.SETTINGS) {

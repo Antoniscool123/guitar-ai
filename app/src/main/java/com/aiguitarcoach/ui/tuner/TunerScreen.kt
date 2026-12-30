@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -98,6 +99,7 @@ fun TunerScreen(viewModel: TunerViewModel, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(bottom = spacing.listBottomClearance)
     ) {
@@ -225,11 +227,21 @@ private fun TunerContent(state: TunerUiState, viewModel: TunerViewModel) {
                 viewModel.selectPreset(Tuning.EB_STANDARD)
             }
             Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "${state.settings.referencePitchHz} Hz",
-                style = tabularStyle(MaterialTheme.typography.labelMedium),
-                color = scheme.onSurfaceVariant
-            )
+            // Reference-pitch som lille glas-pill — altid én linje, aldrig wrap.
+            Surface(
+                shape = GuitarShapes.Pill,
+                color = scheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.55f))
+            ) {
+                Text(
+                    text = "${state.settings.referencePitchHz} Hz",
+                    style = tabularStyle(MaterialTheme.typography.labelMedium),
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
 
         PitchGaugeCanvas(
@@ -237,7 +249,9 @@ private fun TunerContent(state: TunerUiState, viewModel: TunerViewModel) {
             cents = state.cents,
             frequencyHz = state.frequencyHz,
             isLocked = state.isLocked,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 14.dp)
         )
 
         // Status-cue
@@ -291,31 +305,37 @@ private fun TunerContent(state: TunerUiState, viewModel: TunerViewModel) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
+                    .height(10.dp)
                     .clip(GuitarShapes.Pill)
                     .background(scheme.surfaceContainerHigh)
+                    .glassSpecularBorder(
+                        5.dp,
+                        Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.45f),
+                        scheme.outlineVariant.copy(alpha = 0.5f)
+                    )
             ) {
                 val fraction = ((state.levelDb + 60.0) / 60.0).coerceIn(0.0, 1.0).toFloat()
                 if (fraction > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(fraction)
-                            .height(8.dp)
+                            .height(10.dp)
                             .clip(GuitarShapes.Pill)
                             .background(Brush.horizontalGradient(colors.aiGradient))
                     )
                 }
-                // Gate-markør placeret efter noiseGateDb-skalaen
+                // Gate-markør placeret efter noiseGateDb-skalaen — liggende i
+                // selve sporet (ingen lodret bjælke der stikker udenfor).
                 val gateFraction = ((state.settings.noiseGateDb + 60f) / 60f).coerceIn(0f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(gateFraction)
-                        .height(8.dp),
+                        .height(10.dp),
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 2.dp, height = 14.dp)
+                            .size(width = 3.dp, height = 10.dp)
                             .clip(GuitarShapes.Pill)
                             .background(scheme.onSurface)
                     )

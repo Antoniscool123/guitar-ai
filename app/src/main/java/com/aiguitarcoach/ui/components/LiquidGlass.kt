@@ -148,7 +148,7 @@ fun AmbientGlassBackdrop(
     )
 
     val tabShift by animateFloatAsState(
-        targetValue = activeTabIndex.toFloat().coerceIn(0f, 3f),
+        targetValue = activeTabIndex.toFloat().coerceIn(0f, 4f),
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessVeryLow
