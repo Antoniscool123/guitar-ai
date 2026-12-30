@@ -4,13 +4,16 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Lokal SQLite (schema v2). Indeholder:
+ * Lokal SQLite (schema v3). Indeholder:
  * - sessions        : gennemførte øvepas
  * - exercise_records: maxCleanBpm pr. øvelse
  * - chat_messages   : coach-historik
  * - custom_exercises: importerede øvelser (JSON-tekst)
+ * - gear_profile/pedals/tone_presets: Amp & Tone (gear-profil + presets)
  */
 class LocalDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
@@ -54,6 +57,7 @@ class LocalDatabase(context: Context) :
                 json TEXT NOT NULL
             )"""
         )
+        createGearTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -61,6 +65,48 @@ class LocalDatabase(context: Context) :
         if (oldVersion < 2) {
             db.execSQL("CREATE TABLE IF NOT EXISTS custom_exercises (id TEXT PRIMARY KEY, json TEXT NOT NULL)")
         }
+        // v3: Amp & Tone-tabeller tilføjes uden at røre eksisterende data.
+        if (oldVersion < 3) {
+            createGearTables(db)
+        }
+    }
+
+    /** Amp & Tone-tabeller (v3): gear-profil (singleton), pedaler, tone-presets. */
+    private fun createGearTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS gear_profile (
+                id INTEGER PRIMARY KEY,
+                guitar_name TEXT NOT NULL DEFAULT '',
+                pickups TEXT NOT NULL DEFAULT '',
+                amp_name TEXT NOT NULL DEFAULT '',
+                amp_channels TEXT NOT NULL DEFAULT 'Clean, Crunch, Lead',
+                amp_knobs_json TEXT NOT NULL DEFAULT '[]'
+            )"""
+        )
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS pedals (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                type TEXT NOT NULL DEFAULT '',
+                knobs_json TEXT NOT NULL DEFAULT '[]',
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )"""
+        )
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS tone_presets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                song_name TEXT NOT NULL DEFAULT '',
+                artist TEXT NOT NULL DEFAULT '',
+                notes TEXT NOT NULL DEFAULT '',
+                guitar_pickup TEXT NOT NULL DEFAULT '',
+                amp_channel TEXT NOT NULL DEFAULT 'Clean',
+                amp_knobs_json TEXT NOT NULL DEFAULT '[]',
+                pedal_settings_json TEXT NOT NULL DEFAULT '[]',
+                vibe TEXT NOT NULL DEFAULT '',
+                created_at INTEGER NOT NULL
+            )"""
+        )
     }
 
     // ---------- Sessions ----------
@@ -196,6 +242,197 @@ class LocalDatabase(context: Context) :
         return out
     }
 
+    // ---------- Gear profile (Amp & Tone) ----------
+
+    fun loadGearProfile(): GearProfile {
+        val pedals = loadPedals()
+        var gear = GearProfile(pedals = pedals)
+        readableDatabase.query(
+            "gear_profile", null, "id = ?", arrayOf("1"), null, null, null
+        ).use { c ->
+            if (c.moveToFirst()) {
+                val knobs = decodeKnobs(c.str("amp_knobs_json"))
+                gear = GearProfile(
+                    guitarName = c.str("guitar_name"),
+                    pickups = c.str("pickups"),
+                    ampName = c.str("amp_name"),
+                    ampChannels = c.str("amp_channels").ifBlank { "Clean, Crunch, Lead" },
+                    ampKnobs = knobs.ifEmpty { defaultAmpKnobs() },
+                    pedals = pedals
+                )
+            }
+        }
+        return gear
+    }
+
+    fun saveGearProfile(profile: GearProfile) {
+        val values = ContentValues().apply {
+            put("id", 1)
+            put("guitar_name", profile.guitarName)
+            put("pickups", profile.pickups)
+            put("amp_name", profile.ampName)
+            put("amp_channels", profile.ampChannels)
+            put("amp_knobs_json", encodeKnobs(profile.ampKnobs))
+        }
+        writableDatabase.insertWithOnConflict("gear_profile", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun loadPedals(): List<PedalItem> {
+        val out = mutableListOf<PedalItem>()
+        readableDatabase.query(
+            "pedals", null, null, null, null, null, "sort_order ASC, id ASC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    PedalItem(
+                        id = c.getLong(c.getColumnIndexOrThrow("id")),
+                        name = c.str("name"),
+                        type = c.str("type"),
+                        knobs = decodeStringList(c.str("knobs_json")),
+                        sortOrder = c.getInt(c.getColumnIndexOrThrow("sort_order"))
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun insertPedal(pedal: PedalItem): Long {
+        val values = ContentValues().apply {
+            put("name", pedal.name)
+            put("type", pedal.type)
+            put("knobs_json", encodeStringList(pedal.knobs))
+            put("sort_order", pedal.sortOrder)
+        }
+        return writableDatabase.insert("pedals", null, values)
+    }
+
+    fun updatePedal(pedal: PedalItem) {
+        val values = ContentValues().apply {
+            put("name", pedal.name)
+            put("type", pedal.type)
+            put("knobs_json", encodeStringList(pedal.knobs))
+            put("sort_order", pedal.sortOrder)
+        }
+        writableDatabase.update("pedals", values, "id = ?", arrayOf(pedal.id.toString()))
+    }
+
+    fun deletePedal(id: Long) {
+        writableDatabase.delete("pedals", "id = ?", arrayOf(id.toString()))
+    }
+
+    // ---------- Tone presets ----------
+
+    fun loadTonePresets(): List<TonePreset> {
+        val out = mutableListOf<TonePreset>()
+        readableDatabase.query(
+            "tone_presets", null, null, null, null, null, "created_at DESC, id DESC"
+        ).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    TonePreset(
+                        id = c.getLong(c.getColumnIndexOrThrow("id")),
+                        title = c.str("title"),
+                        songName = c.str("song_name"),
+                        artist = c.str("artist"),
+                        notes = c.str("notes"),
+                        guitarPickup = c.str("guitar_pickup"),
+                        ampChannel = c.str("amp_channel").ifBlank { "Clean" },
+                        ampKnobs = decodeKnobs(c.str("amp_knobs_json")),
+                        pedalSettings = decodePedalSettings(c.str("pedal_settings_json")),
+                        vibe = c.str("vibe"),
+                        createdAt = c.getLong(c.getColumnIndexOrThrow("created_at"))
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    fun insertTonePreset(preset: TonePreset): Long {
+        val values = presetToValues(preset)
+        return writableDatabase.insert("tone_presets", null, values)
+    }
+
+    fun updateTonePreset(preset: TonePreset) {
+        writableDatabase.update(
+            "tone_presets", presetToValues(preset), "id = ?", arrayOf(preset.id.toString())
+        )
+    }
+
+    fun deleteTonePreset(id: Long) {
+        writableDatabase.delete("tone_presets", "id = ?", arrayOf(id.toString()))
+    }
+
+    private fun presetToValues(preset: TonePreset): ContentValues = ContentValues().apply {
+        put("title", preset.title)
+        put("song_name", preset.songName)
+        put("artist", preset.artist)
+        put("notes", preset.notes)
+        put("guitar_pickup", preset.guitarPickup)
+        put("amp_channel", preset.ampChannel)
+        put("amp_knobs_json", encodeKnobs(preset.ampKnobs))
+        put("pedal_settings_json", encodePedalSettings(preset.pedalSettings))
+        put("vibe", preset.vibe)
+        put("created_at", preset.createdAt)
+    }
+
+    // ---------- JSON-kodning for Amp & Tone ----------
+
+    private fun encodeKnobs(knobs: List<AmpKnobSetting>): String {
+        val arr = JSONArray()
+        for (knob in knobs) {
+            arr.put(JSONObject().put("label", knob.label).put("value", knob.value.toDouble()))
+        }
+        return arr.toString()
+    }
+
+    private fun decodeKnobs(json: String): List<AmpKnobSetting> = runCatching {
+        val arr = JSONArray(json)
+        (0 until arr.length()).map { i ->
+            val obj = arr.getJSONObject(i)
+            AmpKnobSetting(
+                label = obj.optString("label").trim(),
+                value = obj.optDouble("value", 5.0).toFloat().coerceIn(0f, 10f)
+            )
+        }.filter { it.label.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    private fun encodeStringList(items: List<String>): String = JSONArray(items).toString()
+
+    private fun decodeStringList(json: String): List<String> = runCatching {
+        val arr = JSONArray(json)
+        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    private fun encodePedalSettings(settings: List<PedalSetting>): String {
+        val arr = JSONArray()
+        for (setting in settings) {
+            arr.put(
+                JSONObject()
+                    .put("pedalName", setting.pedalName)
+                    .put("enabled", setting.enabled)
+                    .put("settings", setting.settings)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodePedalSettings(json: String): List<PedalSetting> = runCatching {
+        val arr = JSONArray(json)
+        (0 until arr.length()).map { i ->
+            val obj = arr.getJSONObject(i)
+            PedalSetting(
+                pedalName = obj.optString("pedalName").trim(),
+                enabled = obj.optBoolean("enabled", false),
+                settings = obj.optString("settings")
+            )
+        }.filter { it.pedalName.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    private fun android.database.Cursor.str(column: String): String =
+        getString(getColumnIndexOrThrow(column)) ?: ""
+
     // ---------- Helpers ----------
 
     private fun encodeWeak(list: List<WeakTransition>): String =
@@ -235,6 +472,6 @@ class LocalDatabase(context: Context) :
 
     companion object {
         const val DB_NAME = "guitar_coach.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
     }
 }

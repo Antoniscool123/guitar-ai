@@ -109,3 +109,67 @@ data class CoachPayload(
     val weakTransitions: List<WeakTransition>,
     val pitchNote: String
 )
+
+// ---------- Amp & Tone ----------
+
+/** Én forstærker-knap med værdi 0..10. */
+data class AmpKnobSetting(
+    val label: String,
+    val value: Float
+)
+
+/** Standard forstærker-knapper på en typisk guitar-amp. */
+fun defaultAmpKnobs(): List<AmpKnobSetting> = listOf(
+    AmpKnobSetting("Gain", 5f),
+    AmpKnobSetting("Bass", 5f),
+    AmpKnobSetting("Mid", 5f),
+    AmpKnobSetting("Treble", 6f),
+    AmpKnobSetting("Presence", 5f),
+    AmpKnobSetting("Reverb", 3f),
+    AmpKnobSetting("Master", 6f)
+)
+
+/** Én pedal i brugerens kæde. knobs = pedalens drejeknapper (navne). */
+data class PedalItem(
+    val id: Long = 0,
+    val name: String,
+    val type: String = "",
+    val knobs: List<String> = emptyList(),
+    val sortOrder: Int = 0
+)
+
+/** Brugerens guitar-gear: guitar, pickupper, forstærker + pedalkæde. */
+data class GearProfile(
+    val guitarName: String = "",
+    val pickups: String = "",
+    val ampName: String = "",
+    val ampChannels: String = "Clean, Crunch, Lead",
+    val ampKnobs: List<AmpKnobSetting> = defaultAmpKnobs(),
+    val pedals: List<PedalItem> = emptyList()
+) {
+    /** Kanaler som liste (trimmet, uden tomme entries). */
+    val channels: List<String>
+        get() = ampChannels.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/** Én pedal-indstilling i et preset. settings = fri tekst med knap-positioner. */
+data class PedalSetting(
+    val pedalName: String,
+    val enabled: Boolean,
+    val settings: String = ""
+)
+
+/** Gemt tone-preset (AI-genereret eller offline-fallback). */
+data class TonePreset(
+    val id: Long = 0,
+    val title: String,
+    val songName: String = "",
+    val artist: String = "",
+    val notes: String = "",
+    val guitarPickup: String = "",
+    val ampChannel: String = "Clean",
+    val ampKnobs: List<AmpKnobSetting> = emptyList(),
+    val pedalSettings: List<PedalSetting> = emptyList(),
+    val vibe: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
