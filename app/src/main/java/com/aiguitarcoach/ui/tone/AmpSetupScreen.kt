@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -94,6 +95,7 @@ import com.aiguitarcoach.data.knobDeltasBetween
 import com.aiguitarcoach.data.pedalDeltasBetween
 import com.aiguitarcoach.data.withSection
 import com.aiguitarcoach.ui.components.AiSparkButton
+import com.aiguitarcoach.ui.components.AiSparkIcon
 import com.aiguitarcoach.ui.components.FilterChipPill
 import com.aiguitarcoach.ui.components.LiquidGlassCard
 import com.aiguitarcoach.ui.components.PillVisual
@@ -334,9 +336,7 @@ private fun GearTab(
             text = "Scan foto af mit gear",
             onClick = {
                 photoPicker.launch(
-                    ActivityResultContracts.PickVisualMediaRequest(
-                        ActivityResultContracts.PickVisualMedia.ImageOnly
-                    )
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                 )
             },
             enabled = !scanning,
@@ -1376,7 +1376,6 @@ private fun AmpKnobSlider(
     }
 }
 
-@Composable
 /** A/B-sammenligning: skift mellem to gemte presets med animerede knopper og delta-markeringer. */
 @Composable
 private fun CompareView(
@@ -1587,6 +1586,7 @@ private fun CompareSideToggle(
     }
 }
 
+@Composable
 private fun SavedPresetsTab(
     presets: List<TonePreset>,
     compareMode: Boolean,
