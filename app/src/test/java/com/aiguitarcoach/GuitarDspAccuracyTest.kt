@@ -146,10 +146,10 @@ class GuitarDspAccuracyTest {
         val out = FloatArray(n)
         val random = Random(seed)
         for (i in 0 until n) {
-            var v = if (noiseAmp > 0) (random.nextFloat() * 2f - 1f) * noiseAmp else 0f
+            var v: Float = if (noiseAmp > 0) (random.nextFloat() * 2f - 1f) * noiseAmp.toFloat() else 0f
             val t = i.toDouble() / sr
             for ((startSec, durSec) in bursts) {
-                if (t in startSec until (startSec + durSec)) {
+                if (t >= startSec && t < startSec + durSec) {
                     v += (amp * sin(2.0 * PI * freqHz * i / sr)).toFloat()
                 }
             }
