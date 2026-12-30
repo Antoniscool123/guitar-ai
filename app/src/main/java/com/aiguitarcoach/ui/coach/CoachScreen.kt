@@ -63,7 +63,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aiguitarcoach.R
-import com.aiguitarcoach.ai.CloudProviderPreset
 import com.aiguitarcoach.data.ChatMessage
 import com.aiguitarcoach.data.Exercise
 import com.aiguitarcoach.ui.components.AiGlowCard
@@ -133,11 +132,19 @@ fun CoachScreen(
                     maxLines = 1
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                val pillText = if (state.modelName != null) {
-                    "${stringResource(R.string.coach_ready)} · ${state.modelName}"
-                } else if (state.primaryProviderId == CloudProviderPreset.GEMINI.id) {
-                    stringResource(R.string.settings_cloud_basis_gemini)
-                } else stringResource(R.string.coach_basis_mode)
+                // Ægte tilstand, kort tekst der passer ved siden af titlen:
+                // Online → "Online · Gemini"; ingen nøgle/fallback → "Offline · Basis".
+                val modelLabel = state.modelName
+                val pillText = if (modelLabel != null) {
+                    // modelName er fx "Google Gemini · gemini-3.5-flash-lite" — vis kun det korte providernavn.
+                    val shortProvider = modelLabel
+                        .substringBefore(" · ")
+                        .removePrefix("Google ")
+                        .substringBefore(" ")
+                    "${stringResource(R.string.coach_online)} · $shortProvider"
+                } else {
+                    stringResource(R.string.coach_offline_basis)
+                }
                 StatusPill(
                     text = pillText,
                     status = if (state.modelName != null) StatusKind.HIT else StatusKind.NEUTRAL,
