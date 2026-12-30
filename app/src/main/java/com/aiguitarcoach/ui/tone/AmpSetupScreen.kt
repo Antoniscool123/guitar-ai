@@ -68,9 +68,9 @@ import com.aiguitarcoach.ui.components.AiSparkButton
 import com.aiguitarcoach.ui.components.FilterChipPill
 import com.aiguitarcoach.ui.components.LiquidGlassCard
 import com.aiguitarcoach.ui.components.TonalPillButton
-import com.aiguitarcoach.ui.components.tabularStyle
 import com.aiguitarcoach.ui.theme.GuitarShapes
 import com.aiguitarcoach.ui.theme.GuitarTheme
+import com.aiguitarcoach.ui.theme.tabularStyle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1038,7 +1038,7 @@ private fun GearField(
             placeholder = { Text(placeholder, color = scheme.onSurfaceVariant) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = GuitarShapes.Medium,
+            shape = GuitarShapes.MetricTile,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = scheme.primary.copy(alpha = 0.6f),
                 unfocusedBorderColor = scheme.outlineVariant.copy(alpha = 0.55f),
