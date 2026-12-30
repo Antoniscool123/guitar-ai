@@ -200,12 +200,15 @@ class PracticeViewModel(private val container: AppContainer) : ViewModel() {
         val ex = _state.value.currentExercise ?: return
         val totalBeats = ex.totalBeats.coerceAtLeast(1f)
         sessionStartElapsedMs = System.currentTimeMillis() - accumulatedBeforePauseMs
-        yin = YinPitchDetector(sampleRate = container.audioCaptureEngine.sampleRate.takeIf { it > 0 } ?: 44100)
-        onset = OnsetDetector()
-        chordMatcher = ChordMatcher(sampleRate = container.audioCaptureEngine.sampleRate.takeIf { it > 0 } ?: 44100)
-        _state.value.settings.let { /* indstillinger læses live fra state ved frames */ }
-
         container.audioCaptureEngine.start { frame -> onAudioFrame(frame) }
+        // Detektorer oprettes EFTER start(), så de bruger engine'ens faktiske
+        // (native) sample rate — ellers ville frekvensestimater være ~9 % forkerte
+        // på 48 kHz-enheder, hvis standarden 44100 blev brugt.
+        val actualRate = container.audioCaptureEngine.sampleRate.takeIf { it > 0 } ?: 44100
+        yin = YinPitchDetector(sampleRate = actualRate)
+        onset = OnsetDetector(sampleRate = actualRate)
+        chordMatcher = ChordMatcher(sampleRate = actualRate)
+        _state.value.settings.let { /* indstillinger læses live fra state ved frames */ }
         restartMetronome()
 
         _state.update { it.copy(isPlaying = true) }
