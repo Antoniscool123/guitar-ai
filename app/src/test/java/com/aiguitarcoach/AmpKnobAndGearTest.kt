@@ -28,7 +28,7 @@ class AmpKnobAndGearTest {
     }
 
     @Test
-    fun `knobAngleDegrees clamps outside 0..10`() {
+    fun `knobAngleDegrees clamps outside range`() {
         assertEquals(135f, knobAngleDegrees(-4f), 0.001f)
         assertEquals(405f, knobAngleDegrees(14f), 0.001f)
     }
@@ -69,7 +69,7 @@ class AmpKnobAndGearTest {
     }
 
     @Test
-    fun `amp knobs JSON decode clamps values to 0..10`() {
+    fun `amp knobs JSON decode clamps values into range`() {
         val json = """[{"label":"Gain","value":12.5},{"label":"Bass","value":-3},{"label":"Mid","value":4}]"""
         val decoded = decodeAmpKnobsJson(json)
         assertEquals(3, decoded.size)
