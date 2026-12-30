@@ -48,12 +48,26 @@ data class LlmRuntimeStats(
 
 sealed interface CloudTestResult {
     data class Ok(val elapsedMs: Long) : CloudTestResult
+
+    /** Ingen nøgle hverken i feltet eller gemt — sig det direkte, ikke "Ingen forbindelse". */
     data object NotConfigured : CloudTestResult
-    data object InvalidKey : CloudTestResult
-    data object NoCredits : CloudTestResult
-    data class RateLimited(val retryAfterSec: Long?) : CloudTestResult
-    data class HttpError(val code: Int) : CloudTestResult
-    data class NetworkError(val message: String) : CloudTestResult
+
+    /** Nøglepost findes, men kunne ikke dekrypteres (Keystore-fejl) — brugeren skal gemme igen. */
+    data object KeyUnreadable : CloudTestResult
+
+    data object MissingAccountId : CloudTestResult
+    data object MissingConfig : CloudTestResult
+
+    data class HttpError(
+        val code: Int,
+        val retryAfterSec: Long? = null,
+        val errorBody: String? = null
+    ) : CloudTestResult
+
+    data class NetworkError(
+        val message: String,
+        val errorType: String = "NetworkError"
+    ) : CloudTestResult
 }
 
 /** Resultat af ét ikke-streamende chat-kald (chatOnce). */
@@ -187,8 +201,18 @@ internal fun buildChatBodyJson(
 
 internal sealed interface AttemptResult {
     data class Success(val text: String, val finishReason: String? = null) : AttemptResult
-    data class HttpFailure(val code: Int, val retryAfterSec: Long?) : AttemptResult
-    data class NetworkFailure(val message: String) : AttemptResult
+
+    data class HttpFailure(
+        val code: Int,
+        val retryAfterSec: Long?,
+        val errorBody: String? = null
+    ) : AttemptResult
+
+    data class NetworkFailure(
+        val message: String,
+        val errorType: String = "Exception"
+    ) : AttemptResult
+
     data object Cancelled : AttemptResult
 }
 
@@ -463,15 +487,33 @@ class CloudLlmEngine(
         }.flowOn(Dispatchers.Default)
     }
 
-    /** Test forbindelsen til en provider med ét minimalt kald (springer cooldown over). */
-    suspend fun testConnection(providerId: String): CloudTestResult = withContext(Dispatchers.IO) {
+    /**
+     * Test forbindelsen til en provider med ét minimalt kald (springer cooldown over).
+     * [apiKeyOverride] (fx nøglen der lige står i indstillingsfeltet) vinder over
+     * den gemte nøgle; [configOverride] (fx aktuelle felter før debounce-gemning)
+     * vinder over den gemte konfiguration. Fejl bevares detaljeret (HTTP-kode,
+     * fejl-body-uddrag, exception-type) i stedet for at blive til "Ingen forbindelse".
+     */
+    suspend fun testConnection(
+        providerId: String,
+        apiKeyOverride: String? = null,
+        configOverride: ProviderUiConfig? = null
+    ): CloudTestResult = withContext(Dispatchers.IO) {
         val preset = CloudProviderPreset.byId(providerId)
         val data = configRepository.state.value
-        val resolved = resolveProvider(
-            preset = preset,
-            config = data.configs[preset.id] ?: ProviderUiConfig(),
-            apiKey = configRepository.apiKeyFor(preset.id)
-        ) ?: return@withContext CloudTestResult.NotConfigured
+        val config = configOverride ?: data.configs[preset.id] ?: ProviderUiConfig()
+        val overrideKey = apiKeyOverride?.let { normalizeApiKey(it) }.orEmpty()
+        val hasStoredEntry = configRepository.hasKeyEntry(preset.id)
+        val apiKey = overrideKey.ifEmpty { configRepository.apiKeyFor(preset.id) }
+        val resolved = resolveProvider(preset = preset, config = config, apiKey = apiKey)
+        if (resolved == null) {
+            return@withContext when {
+                apiKey.isNullOrBlank() && !hasStoredEntry -> CloudTestResult.NotConfigured
+                apiKey.isNullOrBlank() && hasStoredEntry -> CloudTestResult.KeyUnreadable
+                preset.needsAccountId && config.accountId.isBlank() -> CloudTestResult.MissingAccountId
+                else -> CloudTestResult.MissingConfig
+            }
+        }
 
         cancelled = false
         val startedNs = System.nanoTime()
@@ -482,7 +524,8 @@ class CloudLlmEngine(
             temperature = 0.0f,
             maxTokens = 1,
             stream = false,
-            onDelta = {}
+            onDelta = {},
+            readTimeoutMs = 20_000
         )
         val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000
         when (result) {
@@ -494,14 +537,11 @@ class CloudLlmEngine(
                 )
                 CloudTestResult.Ok(elapsedMs)
             }
-            is AttemptResult.HttpFailure -> when (result.code) {
-                401, 403 -> CloudTestResult.InvalidKey
-                402 -> CloudTestResult.NoCredits
-                429 -> CloudTestResult.RateLimited(result.retryAfterSec)
-                else -> CloudTestResult.HttpError(result.code)
-            }
-            is AttemptResult.NetworkFailure -> CloudTestResult.NetworkError(result.message)
-            AttemptResult.Cancelled -> CloudTestResult.NetworkError("Annulleret")
+            is AttemptResult.HttpFailure ->
+                CloudTestResult.HttpError(result.code, result.retryAfterSec, result.errorBody)
+            is AttemptResult.NetworkFailure ->
+                CloudTestResult.NetworkError(result.message, result.errorType)
+            AttemptResult.Cancelled -> CloudTestResult.NetworkError("Annulleret", "Cancelled")
         }
     }
 
@@ -604,7 +644,8 @@ class CloudLlmEngine(
         maxTokens: Int,
         stream: Boolean,
         onDelta: (String) -> Unit,
-        responseFormat: JSONObject? = null
+        responseFormat: JSONObject? = null,
+        readTimeoutMs: Int = 90_000
     ): AttemptResult {
         var connection: HttpURLConnection? = null
         try {
@@ -612,7 +653,7 @@ class CloudLlmEngine(
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
-                readTimeout = 90_000
+                readTimeout = readTimeoutMs
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Authorization", "Bearer ${provider.apiKey}")
@@ -637,8 +678,11 @@ class CloudLlmEngine(
             val code = connection.responseCode
             if (code !in 200..299) {
                 val retryAfter = connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
-                runCatching { connection.errorStream?.close() }
-                return AttemptResult.HttpFailure(code, retryAfter)
+                // Læs fejl-body (begrænset) så UI kan vise fx "HTTP 400 – afvist request: <uddrag>".
+                val errorBody = runCatching {
+                    connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(4096) }
+                }.getOrNull()
+                return AttemptResult.HttpFailure(code, retryAfter, errorBody)
             }
 
             val text = StringBuilder()
@@ -685,20 +729,24 @@ class CloudLlmEngine(
         } catch (_: StreamCancelledException) {
             return AttemptResult.Cancelled
         } catch (e: ProviderStreamException) {
-            return AttemptResult.NetworkFailure(e.message ?: "Stream-fejl")
+            return AttemptResult.NetworkFailure(e.message ?: "Stream-fejl", "ProviderStreamException")
         } catch (_: SocketTimeoutException) {
-            return if (cancelled) AttemptResult.Cancelled else AttemptResult.NetworkFailure("Timeout")
+            return if (cancelled) {
+                AttemptResult.Cancelled
+            } else {
+                AttemptResult.NetworkFailure("Timeout", "SocketTimeoutException")
+            }
         } catch (e: IOException) {
             return if (cancelled) {
                 AttemptResult.Cancelled
             } else {
-                AttemptResult.NetworkFailure(e.message ?: e.javaClass.simpleName)
+                AttemptResult.NetworkFailure(e.message ?: e.javaClass.simpleName, e.javaClass.simpleName)
             }
         } catch (e: Exception) {
             return if (cancelled) {
                 AttemptResult.Cancelled
             } else {
-                AttemptResult.NetworkFailure(e.message ?: e.javaClass.simpleName)
+                AttemptResult.NetworkFailure(e.message ?: e.javaClass.simpleName, e.javaClass.simpleName)
             }
         } finally {
             if (currentConnection === connection) currentConnection = null

@@ -157,6 +157,14 @@
     <string name="settings_cloud_test_fail_rate">Rate-limit (429) — prøv igen om lidt</string>
     <string name="settings_cloud_test_fail_generic">Fejl fra udbyderen (HTTP %1$d)</string>
     <string name="settings_cloud_test_fail_network">Ingen forbindelse — tjek netværk og indstillinger</string>
+    <string name="settings_cloud_no_key">Indsæt en API-nøgle først</string>
+    <string name="settings_cloud_saved_ok">Nøgle gemt ✓</string>
+    <string name="settings_cloud_saved_fallback">Nøgle gemt via reserve-lagring (enhedens Keystore var utilgængelig)</string>
+    <string name="settings_cloud_save_fail">Nøglen kunne ikke gemmes: %1$s</string>
+    <string name="settings_cloud_save_fail_crypto">enhedens nøglebeskyttelse (Keystore) fejlede</string>
+    <string name="settings_cloud_save_fail_storage">lagring på enheden fejlede</string>
+    <string name="settings_cloud_key_saved_masked">Nøgle gemt (%1$s)</string>
+    <string name="settings_cloud_removed">Nøgle fjernet</string>
     <string name="settings_cloud_usage_title">Dagens forbrug (estimeret)</string>
     <string name="settings_cloud_usage_line">%1$d kald · ~%2$d ind-tokens · ~%3$d ud-tokens</string>
     <string name="settings_cloud_usage_reset">Nulstil dagens forbrug</string>

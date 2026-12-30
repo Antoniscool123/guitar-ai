@@ -4,7 +4,12 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aiguitarcoach.R
+import com.aiguitarcoach.ai.ApiKeyStore
 import com.aiguitarcoach.ai.CloudProviderPreset
+import com.aiguitarcoach.ai.CloudTestMessages
+import com.aiguitarcoach.ai.effectiveConfig
+import com.aiguitarcoach.ai.maskApiKey
+import com.aiguitarcoach.ai.normalizeApiKey
 import com.aiguitarcoach.ai.CloudTestResult
 import com.aiguitarcoach.ai.ProviderUiConfig
 import com.aiguitarcoach.ai.ProviderUsage
@@ -33,6 +38,7 @@ data class SettingsUiState(
     val cloudLabel: String? = null,
     val cloudReady: Boolean = false,
     val cloudApiKeyInput: String = "",
+    val cloudSavedKeyMasked: String? = null,
     val cloudShowKey: Boolean = false,
     val cloudModelDraft: String = "",
     val cloudBaseUrlDraft: String = "",
@@ -53,6 +59,7 @@ class SettingsViewModel(
     private var meterJob: Job? = null
     private var saveJob: Job? = null
     private var draftsLoadedFor: String? = null
+    private var previewTagFor: String? = null
 
     init {
         viewModelScope.launch {
@@ -85,6 +92,25 @@ class SettingsViewModel(
                         )
                     } else {
                         next
+                    }
+                }
+                // Maskeret preview ("AIza…wxyz") til gemt-badge — opdateres ved provider-/nøgleændring.
+                val previewTag = cloud.primaryProviderId + "|" +
+                    (cloud.primaryProviderId in cloud.hasKeys)
+                if (previewTag != previewTagFor) {
+                    previewTagFor = previewTag
+                    val provider = cloud.primaryProviderId
+                    viewModelScope.launch {
+                        val masked = withContext(Dispatchers.IO) {
+                            container.cloudConfigRepository.maskedKeyPreview(provider)
+                        }
+                        _state.update { current ->
+                            if (current.cloudPrimaryId == provider) {
+                                current.copy(cloudSavedKeyMasked = masked)
+                            } else {
+                                current
+                            }
+                        }
                     }
                 }
             }
@@ -152,23 +178,48 @@ class SettingsViewModel(
 
     fun saveCloudApiKey() {
         val providerId = _state.value.cloudPrimaryId
-        val key = _state.value.cloudApiKeyInput
+        val key = normalizeApiKey(_state.value.cloudApiKeyInput)
+        if (key.isEmpty()) {
+            // Tomt felt: konkret fejl i stedet for tavs "sletning" eller generisk besked.
+            _state.update {
+                it.copy(
+                    cloudTestMessage = appContext.getString(R.string.settings_cloud_no_key),
+                    cloudTestOk = false
+                )
+            }
+            return
+        }
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 container.cloudConfigRepository.saveApiKey(providerId, key)
             }
-            if (ok) {
-                _state.update {
+            when (result) {
+                is ApiKeyStore.SaveResult.Success -> _state.update {
                     it.copy(
-                        cloudApiKeyInput = "",
-                        cloudTestMessage = null,
-                        cloudTestOk = false
+                        // Bevar nøglen i feltet (maskeret med vis/skjul) + klar "Gemt"-bekræftelse.
+                        cloudApiKeyInput = key,
+                        cloudSavedKeyMasked = maskApiKey(key),
+                        cloudTestMessage = appContext.getString(
+                            if (result.viaFallback) R.string.settings_cloud_saved_fallback
+                            else R.string.settings_cloud_saved_ok
+                        ),
+                        cloudTestOk = true
                     )
                 }
-            } else {
-                _state.update {
+                ApiKeyStore.SaveResult.Removed -> _state.update {
                     it.copy(
-                        cloudTestMessage = appContext.getString(R.string.settings_cloud_test_fail_generic, -1),
+                        cloudSavedKeyMasked = null,
+                        cloudTestMessage = appContext.getString(R.string.settings_cloud_removed),
+                        cloudTestOk = true
+                    )
+                }
+                is ApiKeyStore.SaveResult.Failure -> _state.update {
+                    // Bevar indtastningen og vis den konkrete årsag — lad aldrig som om nøglen er gemt.
+                    it.copy(
+                        cloudTestMessage = appContext.getString(
+                            R.string.settings_cloud_save_fail,
+                            saveFailureReason(result.kind)
+                        ),
                         cloudTestOk = false
                     )
                 }
@@ -176,12 +227,28 @@ class SettingsViewModel(
         }
     }
 
+    private fun saveFailureReason(kind: ApiKeyStore.SaveResult.FailureKind): String =
+        appContext.getString(
+            when (kind) {
+                ApiKeyStore.SaveResult.FailureKind.KEYSTORE_ERROR ->
+                    R.string.settings_cloud_save_fail_crypto
+                ApiKeyStore.SaveResult.FailureKind.STORAGE_ERROR,
+                ApiKeyStore.SaveResult.FailureKind.VERIFY_FAILED ->
+                    R.string.settings_cloud_save_fail_storage
+            }
+        )
+
     fun removeCloudApiKey() {
         val providerId = _state.value.cloudPrimaryId
         viewModelScope.launch {
             withContext(Dispatchers.IO) { container.cloudConfigRepository.removeApiKey(providerId) }
             _state.update {
-                it.copy(cloudApiKeyInput = "", cloudTestMessage = null, cloudTestOk = false)
+                it.copy(
+                    cloudApiKeyInput = "",
+                    cloudSavedKeyMasked = null,
+                    cloudTestMessage = appContext.getString(R.string.settings_cloud_removed),
+                    cloudTestOk = true
+                )
             }
         }
     }
@@ -219,24 +286,75 @@ class SettingsViewModel(
 
     fun testCloudConnection() {
         if (_state.value.cloudTestRunning) return
+        val snapshot = _state.value
+        val providerId = snapshot.cloudPrimaryId
+        val fieldKey = normalizeApiKey(snapshot.cloudApiKeyInput)
+        val draftConfig = ProviderUiConfig(
+            model = snapshot.cloudModelDraft,
+            baseUrl = snapshot.cloudBaseUrlDraft,
+            accountId = snapshot.cloudAccountDraft
+        )
         _state.update { it.copy(cloudTestRunning = true, cloudTestMessage = null) }
         viewModelScope.launch {
-            val result = container.cloudLlmEngine.testConnection(_state.value.cloudPrimaryId)
+            // 1) Gem aktuelle felter først — debounce-gemningen (600 ms) må
+            //    ikke nå at forsinke testen med forældede værdier.
+            container.cloudConfigRepository.setProviderConfig(providerId, draftConfig)
+            // 2) Autogem nøglen fra feltet, så test og coach ser den med det samme.
+            if (fieldKey.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    container.cloudConfigRepository.saveApiKey(providerId, fieldKey)
+                }
+            }
+            val hasStored = withContext(Dispatchers.IO) {
+                container.cloudConfigRepository.hasKeyEntry(providerId)
+            }
+            if (fieldKey.isEmpty() && !hasStored) {
+                _state.update {
+                    it.copy(
+                        cloudTestRunning = false,
+                        cloudTestMessage = CloudTestMessages.noKey(),
+                        cloudTestOk = false
+                    )
+                }
+                return@launch
+            }
+            // Maskeringsnøgle til fejltekster (fjernes fra teksterne — vises/logges aldrig).
+            val maskingKey = fieldKey.ifEmpty {
+                withContext(Dispatchers.IO) {
+                    container.cloudConfigRepository.apiKeyFor(providerId)
+                } ?: ""
+            }
+            val result = container.cloudLlmEngine.testConnection(
+                providerId = providerId,
+                apiKeyOverride = fieldKey.ifEmpty { null },
+                configOverride = draftConfig
+            )
+            val preset = CloudProviderPreset.byId(providerId)
+            val effective = effectiveConfig(preset, draftConfig)
+            val chatUrl = preset.chatUrl(
+                if (preset.needsAccountId) {
+                    effective.baseUrl.replace("{ACCOUNT_ID}", draftConfig.accountId.trim())
+                } else {
+                    effective.baseUrl
+                }
+            )
             val (message, ok) = when (result) {
                 is CloudTestResult.Ok ->
                     appContext.getString(R.string.settings_cloud_test_ok, result.elapsedMs.toString()) to true
-                CloudTestResult.NotConfigured ->
-                    appContext.getString(R.string.settings_cloud_test_fail_network) to false
-                CloudTestResult.InvalidKey ->
-                    appContext.getString(R.string.settings_cloud_test_fail_key) to false
-                CloudTestResult.NoCredits ->
-                    appContext.getString(R.string.settings_cloud_test_fail_credits) to false
-                is CloudTestResult.RateLimited ->
-                    appContext.getString(R.string.settings_cloud_test_fail_rate) to false
-                is CloudTestResult.HttpError ->
-                    appContext.getString(R.string.settings_cloud_test_fail_generic, result.code) to false
+                CloudTestResult.NotConfigured -> CloudTestMessages.noKey() to false
+                CloudTestResult.KeyUnreadable -> CloudTestMessages.keyUnreadable() to false
+                CloudTestResult.MissingAccountId -> CloudTestMessages.missingAccountId() to false
+                CloudTestResult.MissingConfig -> CloudTestMessages.missingConfig() to false
+                is CloudTestResult.HttpError -> CloudTestMessages.http(
+                    code = result.code,
+                    errorBody = result.errorBody,
+                    retryAfterSec = result.retryAfterSec,
+                    chatUrl = chatUrl,
+                    model = effective.model,
+                    apiKey = maskingKey
+                ) to false
                 is CloudTestResult.NetworkError ->
-                    appContext.getString(R.string.settings_cloud_test_fail_network) to false
+                    CloudTestMessages.network(result.errorType, result.message, maskingKey) to false
             }
             _state.update { it.copy(cloudTestRunning = false, cloudTestMessage = message, cloudTestOk = ok) }
         }

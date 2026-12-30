@@ -198,7 +198,12 @@ fun SettingsScreen(
                         }
                         Text(
                             text = if (state.cloudPrimaryId in state.cloudHasKeys) {
-                                stringResource(R.string.settings_cloud_key_saved)
+                                val masked = state.cloudSavedKeyMasked
+                                if (masked != null) {
+                                    stringResource(R.string.settings_cloud_key_saved_masked, masked)
+                                } else {
+                                    stringResource(R.string.settings_cloud_key_saved)
+                                }
                             } else {
                                 stringResource(R.string.settings_cloud_key_none)
                             },

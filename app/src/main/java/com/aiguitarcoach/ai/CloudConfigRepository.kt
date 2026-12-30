@@ -130,17 +130,29 @@ class CloudConfigRepository(
         }
     }
 
-    /** Gem/fjern nøgle (krypteret via ApiKeyStore) og opdatér ja/nej-listen med det samme. */
-    fun saveApiKey(providerId: String, plainKey: String): Boolean {
-        val ok = apiKeyStore.saveKey(providerId, plainKey)
-        if (ok) {
-            _state.update { current ->
-                val keys = if (plainKey.isBlank()) current.hasKeys - providerId else current.hasKeys + providerId
-                current.copy(hasKeys = keys)
-            }
+    /**
+     * Gem/fjern nøgle (krypteret via ApiKeyStore) og opdatér ja/nej-listen
+     * udelukkende ud fra det faktiske resultat — aldrig ved blind optimisme.
+     * Returnerer ApiKeyStore.SaveResult, så UI'et kan vise ægte fejl.
+     */
+    fun saveApiKey(providerId: String, plainKey: String): ApiKeyStore.SaveResult {
+        val result = apiKeyStore.saveKey(providerId, plainKey)
+        when (result) {
+            is ApiKeyStore.SaveResult.Success ->
+                _state.update { it.copy(hasKeys = it.hasKeys + providerId) }
+            ApiKeyStore.SaveResult.Removed ->
+                _state.update { it.copy(hasKeys = it.hasKeys - providerId) }
+            is ApiKeyStore.SaveResult.Failure -> Unit // ingen state-ændring: nøglen ER ikke gemt
         }
-        return ok
+        return result
     }
+
+    /** True hvis der ligger en (muligvis ulæselig) nøglepost for provideren. */
+    fun hasKeyEntry(providerId: String): Boolean = apiKeyStore.hasKey(providerId)
+
+    /** Maskeret preview af gemt nøgle til UI ("AIza…wxyz"), eller null hvis ingen/læselig nøgle. */
+    fun maskedKeyPreview(providerId: String): String? =
+        apiKeyFor(providerId)?.let { maskApiKey(it) }
 
     fun removeApiKey(providerId: String) {
         apiKeyStore.removeKey(providerId)
