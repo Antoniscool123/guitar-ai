@@ -1,6 +1,8 @@
 package com.aiguitarcoach.audio
 
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 data class PitchResult(
@@ -14,9 +16,15 @@ data class PitchResult(
 
 /**
  * Allokeringsfri YIN pitch-detektion (forenklet, men korrekt kerne):
- * differensfunktion → kumulativ middelnormalisering → absolut tærskel →
- * parabolsk interpolation. Buffere genbruges mellem kald.
+ * biquad bandpas-forfilter → differensfunktion → kumulativ middelnormalisering
+ * → absolut tærskel (første minimum) → harmonisk oktav-tjek → parabolsk
+ * interpolation → kort median-/hysterese-stabilisering over 3 frames.
+ * Buffere og filtertilstand genbruges mellem kald (ingen allokering i hot path).
  * Gyldigt område: E2 (~82 Hz) til E6 (~1318 Hz).
+ *
+ * Live-forbrugeren leverer 2048-sample vinduer med 512 hop (se
+ * AudioCaptureEngine), så selv E2 får ~3,8 hele perioder i vinduet.
+ * Offline/tests kan kalde detect() med længere buffer direkte.
  */
 class YinPitchDetector(
     private val sampleRate: Int = 44100,
@@ -26,7 +34,69 @@ class YinPitchDetector(
 ) {
     private val difference = FloatArray(frameSize)
     private val cmnd = FloatArray(frameSize)
+    private val filtered = FloatArray(frameSize)
+
+    // 2. ordens Butterworth bandpas: HP 65 Hz (bordrumlen væk) + LP 1500 Hz
+    // (plekter-klik/harsk diskant ned). Koefficienter (a0 normaliseret til 1).
+    private val hpB0: Double
+    private val hpB1: Double
+    private val hpB2: Double
+    private val hpA1: Double
+    private val hpA2: Double
+    private val lpB0: Double
+    private val lpB1: Double
+    private val lpB2: Double
+    private val lpA1: Double
+    private val lpA2: Double
+
+    // Filtertilstand (bevares på tværs af frames ved streaming).
+    private var hpX1 = 0.0
+    private var hpX2 = 0.0
+    private var hpY1 = 0.0
+    private var hpY2 = 0.0
+    private var lpX1 = 0.0
+    private var lpX2 = 0.0
+    private var lpY1 = 0.0
+    private var lpY2 = 0.0
+
+    // Stabilisering: ringbuffer med seneste 3 voiced frekvenser + sidste output.
+    private val freqHistory = DoubleArray(3)
+    private var historyCount = 0
+    private var historyIndex = 0
     private var lastFreq = 0.0
+
+    init {
+        val hp = biquadCoefficients(65.0, highPass = true)
+        hpB0 = hp.first[0]; hpB1 = hp.first[1]; hpB2 = hp.first[2]
+        hpA1 = hp.second[0]; hpA2 = hp.second[1]
+        val lp = biquadCoefficients(1500.0, highPass = false)
+        lpB0 = lp.first[0]; lpB1 = lp.first[1]; lpB2 = lp.first[2]
+        lpA1 = lp.second[0]; lpA2 = lp.second[1]
+    }
+
+    /** RBJ-cookbook biquad (Q = 0.7071 ⇒ Butterworth). Returnerer ([b0,b1,b2], [a1,a2]). */
+    private fun biquadCoefficients(cutoffHz: Double, highPass: Boolean): Pair<DoubleArray, DoubleArray> {
+        val w0 = 2.0 * Math.PI * cutoffHz / sampleRate
+        val alpha = kotlin.math.sin(w0) / (2.0 * 0.7071067811865476)
+        val cosW = kotlin.math.cos(w0)
+        val b0: Double
+        val b1: Double
+        val b2: Double
+        if (highPass) {
+            b0 = (1.0 + cosW) / 2.0
+            b1 = -(1.0 + cosW)
+            b2 = (1.0 + cosW) / 2.0
+        } else {
+            b0 = (1.0 - cosW) / 2.0
+            b1 = 1.0 - cosW
+            b2 = (1.0 - cosW) / 2.0
+        }
+        val a0 = 1.0 + alpha
+        return Pair(
+            doubleArrayOf(b0 / a0, b1 / a0, b2 / a0),
+            doubleArrayOf(-2.0 * cosW / a0, (1.0 - alpha) / a0)
+        )
+    }
 
     fun detect(samples: FloatArray, offset: Int = 0, length: Int = samples.size - offset): PitchResult {
         val len = minOf(length, frameSize, samples.size - offset)
@@ -36,13 +106,23 @@ class YinPitchDetector(
         val maxTau = (sampleRate / minFreqHz).toInt().coerceAtMost(len / 2 - 1)
         if (maxTau <= minTau) return PitchResult(0.0, 0.0, false)
 
-        // Differensfunktion d(tau) = sum (x[j] - x[j+tau])^2
+        // Forfilter: HP 65 Hz + LP 1500 Hz (biquad-tilstand er persistent ved streaming).
+        for (i in 0 until len) {
+            val x = samples[offset + i].toDouble()
+            val hpOut = hpB0 * x + hpB1 * hpX1 + hpB2 * hpX2 - hpA1 * hpY1 - hpA2 * hpY2
+            hpX2 = hpX1; hpX1 = x; hpY2 = hpY1; hpY1 = hpOut
+            val lpOut = lpB0 * hpOut + lpB1 * lpX1 + lpB2 * lpX2 - lpA1 * lpY1 - lpA2 * lpY2
+            lpX2 = lpX1; lpX1 = hpOut; lpY2 = lpY1; lpY1 = lpOut
+            filtered[i] = lpOut.toFloat()
+        }
+
+        // Differensfunktion d(tau) = sum (x[j] - x[j+tau])^2 på filtreret signal.
         for (tau in 0..maxTau) {
             var sum = 0.0
             val limit = len - tau
             var j = 0
             while (j < limit) {
-                val diff = (samples[offset + j] - samples[offset + j + tau]).toDouble()
+                val diff = (filtered[j] - filtered[j + tau]).toDouble()
                 sum += diff * diff
                 j++
             }
@@ -77,22 +157,59 @@ class YinPitchDetector(
             tauEstimate = bestTau
         }
 
+        // Harmonisk oktav-tjek (dybe strenge): hvis perioden 2*tau har MARKANT
+        // lavere CMND, er grundtonen en oktav dybere end det første dyk —
+        // fx E2 med kraftig 2. harmonisk, der ellers læses som E3.
+        // (Ren sinus ved den rigtige frekvens har cmnd[2*tau] ≈ cmnd[tau],
+        // så den korrekte aftastning her ikke fejlagtigt oktav-nedgraderes.)
+        val doubled = tauEstimate * 2
+        if (doubled <= maxTau) {
+            val lo = maxOf(minTau, (doubled * 0.97).toInt())
+            val hi = minOf(maxTau, maxOf(doubled, (doubled * 1.03).toInt()))
+            var bestDouble = doubled
+            var bestDoubleVal = cmnd[doubled]
+            for (t in lo..hi) if (cmnd[t] < bestDoubleVal) { bestDoubleVal = cmnd[t]; bestDouble = t }
+            if (bestDoubleVal < cmnd[tauEstimate] * 0.75f) {
+                tauEstimate = bestDouble
+            }
+        }
+
         val confidence = (1.0 - cmnd[tauEstimate].toDouble()).coerceIn(0.0, 1.0)
 
-        // Parabolsk interpolation omkring minimum.
-        val refinedTau = parabolicInterpolation(cmnd, tauEstimate)
-        var freq = sampleRate / refinedTau
+        // Parabolsk interpolation omkring minimum (sub-sample-præcision).
+        val refinedTau = if (tauEstimate in 1 until maxTau) {
+            parabolicInterpolation(cmnd, tauEstimate)
+        } else {
+            tauEstimate.toDouble()
+        }
+        val freq = sampleRate / refinedTau
         if (freq in minFreqHz..maxFreqHz && confidence > 0.55) {
-            // Let smoothing (2-3 frames) mod oktav-hop.
-            if (lastFreq > 0) {
-                val ratio = freq / lastFreq
-                if (ratio > 1.9 && ratio < 2.1) freq = lastFreq // sandsynlig oktavfejl opad
+            var candidate = freq
+            // Oktav-hopp-hold: ved tvetydig (lav) konfidens fastholdes sidste
+            // tone ved præcis oktav-hop, så anslaget ikke flakrer en oktav op.
+            if (lastFreq > 0 && confidence < 0.85) {
+                val ratio = candidate / lastFreq
+                if (ratio in 1.9..2.1) candidate = lastFreq
             }
-            lastFreq = freq
-            return PitchResult(freq, confidence, true)
+            // Median-stabilisering over seneste 3 voiced frames (ingen allokering).
+            freqHistory[historyIndex] = candidate
+            historyIndex = (historyIndex + 1) % 3
+            if (historyCount < 3) historyCount++
+            val outputFreq = if (historyCount >= 3) medianOfHistory() else candidate
+            lastFreq = outputFreq
+            return PitchResult(outputFreq, confidence, true)
         }
         lastFreq = 0.0
+        historyCount = 0
+        historyIndex = 0
         return PitchResult(freq.coerceIn(0.0, maxFreqHz), confidence, false)
+    }
+
+    private fun medianOfHistory(): Double {
+        val a = freqHistory[0]
+        val b = freqHistory[1]
+        val c = freqHistory[2]
+        return maxOf(minOf(a, b), minOf(maxOf(a, b), c))
     }
 
     private fun parabolicInterpolation(values: FloatArray, index: Int): Double {
@@ -107,7 +224,13 @@ class YinPitchDetector(
         return index + shift
     }
 
-    fun reset() { lastFreq = 0.0 }
+    fun reset() {
+        lastFreq = 0.0
+        historyCount = 0
+        historyIndex = 0
+        hpX1 = 0.0; hpX2 = 0.0; hpY1 = 0.0; hpY2 = 0.0
+        lpX1 = 0.0; lpX2 = 0.0; lpY1 = 0.0; lpY2 = 0.0
+    }
 
     companion object {
         fun rmsDbfs(samples: FloatArray, offset: Int = 0, length: Int = samples.size - offset): Double {

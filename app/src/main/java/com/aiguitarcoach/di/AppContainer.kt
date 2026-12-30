@@ -28,7 +28,7 @@ class AppContainer(context: Context) {
     val exerciseRepository: ExerciseRepository = ExerciseRepository(appContext, database)
     val modelManager: ModelManager = ModelManager(appContext)
 
-    val audioCaptureEngine: AudioCaptureEngine = AudioCaptureEngine()
+    val audioCaptureEngine: AudioCaptureEngine = AudioCaptureEngine(appContext = appContext)
     val yinPitchDetector: YinPitchDetector = YinPitchDetector()
     val onsetDetector: OnsetDetector = OnsetDetector()
     val chordMatcher: ChordMatcher = ChordMatcher()

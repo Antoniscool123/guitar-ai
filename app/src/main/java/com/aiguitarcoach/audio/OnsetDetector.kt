@@ -3,15 +3,25 @@ package com.aiguitarcoach.audio
 import kotlin.math.abs
 
 /**
- * Energibaseret onset-detektion: sporer korttids-RMS og markerer stigninger
- * (angreb) over adaptiv tærskel. Bruges til timing-måling (tidlig/præcis/sen).
+ * Energibaseret onset-detektion med adaptivt støjgulv, energy-flux og
+ * refractory-tid: sporer korttids-RMS og markerer stigninger (angreb)
+ * relativt til et løbende estimeret støjgulv (rumtilpasset: hurtigt ned,
+ * langsomt op), så både stille fingerspil og kraftige power chords fanges,
+ * og én anslået streng med lidt buzz aldrig dobbelt-trigges
+ * (refractory 80 ms mellem onsets).
+ * Bruges til timing-måling (tidlig/præcis/sen). Allokeringsfri hot path.
  */
 class OnsetDetector(
     private val hopSize: Int = 256,
-    private val sensitivity: Float = 1.6f
+    private val sensitivity: Float = 1.6f,
+    private val sampleRate: Int = 44100
 ) {
     private var previousRms = 0f
     private var smoothedRms = 0f
+    private var noiseFloor = 0f
+    private var floorInitialized = false
+    private var lastOnsetSample: Long = -1_000_000_000L
+    private val refractorySamples: Long = (sampleRate * REFRACTORY_SECONDS).toLong().coerceAtLeast(1L)
 
     data class Onset(val sampleIndex: Int, val strength: Float)
 
@@ -26,10 +36,29 @@ class OnsetDetector(
             i++
         }
         val rms = kotlin.math.sqrt(sum / maxOf(1, length)).toFloat()
+
+        // Dynamisk støjgulv: følg straks nedad ved stille perioder, tilpas
+        // langsomt opad (ca. 500 blokke) ved vedvarende højere rumstøj.
+        if (!floorInitialized) {
+            noiseFloor = rms
+            floorInitialized = true
+        } else if (rms < noiseFloor) {
+            noiseFloor = rms
+        } else {
+            noiseFloor += (rms - noiseFloor) * 0.002f
+        }
+
         smoothedRms = 0.85f * smoothedRms + 0.15f * rms
         val flux = if (previousRms > 1e-6f) rms / previousRms else 0f
         previousRms = rms
-        return if (flux > sensitivity && rms > smoothedRms * 1.35f && rms > 0.01f) {
+
+        // Adaptiv gate: klart over støjgulvet (x3) og over et lille absolut
+        // minimum, så digital nul-støj ikke kan trigge.
+        val gate = maxOf(noiseFloor * 3f, MIN_RMS_GATE)
+        val idx = sampleIndex.toLong()
+        val refractoryOk = idx - lastOnsetSample >= refractorySamples
+        return if (flux > sensitivity && rms > smoothedRms * 1.35f && rms > gate && refractoryOk) {
+            lastOnsetSample = idx
             Onset(sampleIndex, flux)
         } else null
     }
@@ -37,9 +66,17 @@ class OnsetDetector(
     fun reset() {
         previousRms = 0f
         smoothedRms = 0f
+        noiseFloor = 0f
+        floorInitialized = false
+        lastOnsetSample = -1_000_000_000L
     }
 
     companion object {
+        /** Refractory/debounce efter et detekteret anslag (~80 ms ved enhver sample rate). */
+        const val REFRACTORY_SECONDS = 0.08
+
+        private const val MIN_RMS_GATE = 0.0025f
+
         /** Offline-variant til tests: find alle onset-indeks i et signal. */
         fun detectAll(samples: FloatArray, hopSize: Int = 256, sensitivity: Float = 1.6f): List<Int> {
             val detector = OnsetDetector(hopSize, sensitivity)
