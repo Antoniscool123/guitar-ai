@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -35,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,7 +54,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -125,6 +126,7 @@ fun AmpSetupScreen(
         when (state.tab) {
             AmpTab.GEAR -> GearTab(
                 gear = state.gear,
+                savedMessage = state.gearSavedMessage,
                 viewModel = viewModel,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
@@ -212,7 +214,12 @@ private fun SegmentedTabs(
 }
 
 @Composable
-private fun GearTab(gear: GearProfile, viewModel: AmpToneViewModel, modifier: Modifier = Modifier) {
+private fun GearTab(
+    gear: GearProfile,
+    savedMessage: String?,
+    viewModel: AmpToneViewModel,
+    modifier: Modifier = Modifier
+) {
     val scheme = MaterialTheme.colorScheme
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionLabel("Guitar & forstærker")
@@ -333,12 +340,31 @@ private fun GearTab(gear: GearProfile, viewModel: AmpToneViewModel, modifier: Mo
 
         Spacer(modifier = Modifier.height(4.dp))
         AiSparkButton(
-            text = "Gem gear",
+            text = "Gem udstyr",
             onClick = { viewModel.saveGear() },
             modifier = Modifier.fillMaxWidth()
         )
+        if (savedMessage != null) {
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = scheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = savedMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.primary
+                )
+            }
+        }
         Text(
-            text = "Gear gemmes lokalt på telefonen.",
+            text = "Ændringer gemmes automatisk lokalt på telefonen.",
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp)
@@ -463,7 +489,12 @@ private fun AiPresetTab(
 
         val preset = state.currentPreset
         if (preset != null) {
-            PresetView(preset = preset, onKnobChange = viewModel::updateCurrentPresetKnob)
+            PresetView(
+                preset = preset,
+                showKnobDials = state.showKnobDials,
+                onShowKnobDialsChange = viewModel::setShowKnobDials,
+                onKnobChange = viewModel::updateCurrentPresetKnob
+            )
             if (state.offlineUsed) {
                 Text(
                     text = state.warning ?: "Offline-preset",
@@ -491,9 +522,33 @@ private fun AiPresetTab(
 }
 
 @Composable
-private fun PresetView(preset: TonePreset, onKnobChange: (String, Float) -> Unit) {
+private fun PresetView(
+    preset: TonePreset,
+    showKnobDials: Boolean,
+    onShowKnobDialsChange: (Boolean) -> Unit,
+    onKnobChange: (String, Float) -> Unit
+) {
     val scheme = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Toggle øverst på preset-visningen: drejeknapper eller kompakt liste.
+        LiquidGlassCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Vis som drejeknapper",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
+                )
+                Switch(
+                    checked = showKnobDials,
+                    onCheckedChange = onShowKnobDialsChange
+                )
+            }
+        }
         LiquidGlassCard(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(16.dp)
@@ -548,7 +603,7 @@ private fun PresetView(preset: TonePreset, onKnobChange: (String, Float) -> Unit
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                AmpFaceplate(preset = preset, onKnobChange = onKnobChange)
+                AmpFaceplate(preset = preset, showDials = showKnobDials, onKnobChange = onKnobChange)
                 Text(
                     text = "Træk i knapperne for at finjustere — værdier 0–10.",
                     style = MaterialTheme.typography.bodySmall,
@@ -671,7 +726,58 @@ private fun MetaPill(label: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AmpFaceplate(preset: TonePreset, onKnobChange: (String, Float) -> Unit) {
+/** Kompakt liste-række til amp-indstillinger (når drejeknapper er slået fra). */
+@Composable
+private fun AmpKnobBarRow(knob: AmpKnobSetting) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = GuitarTheme.colors
+    val safe = knob.value.coerceIn(0f, 10f)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = knob.label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurface,
+            modifier = Modifier.width(92.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(6.dp)
+                .clip(GuitarShapes.Pill)
+                .background(scheme.surfaceContainerHigh)
+        ) {
+            if (safe > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(safe / 10f)
+                        .height(6.dp)
+                        .clip(GuitarShapes.Pill)
+                        .background(Brush.horizontalGradient(colors.aiGradient))
+                )
+            }
+        }
+        Text(
+            text = "${formatKnobValue(safe)} / 10",
+            style = tabularStyle(MaterialTheme.typography.bodyMedium),
+            color = scheme.onSurface,
+            modifier = Modifier.width(58.dp),
+            textAlign = TextAlign.End,
+            maxLines = 1
+        )
+    }
+}
+
+private fun AmpFaceplate(
+    preset: TonePreset,
+    showDials: Boolean,
+    onKnobChange: (String, Float) -> Unit
+) {
     val scheme = MaterialTheme.colorScheme
     if (preset.ampKnobs.isEmpty()) {
         Text(
@@ -679,6 +785,13 @@ private fun AmpFaceplate(preset: TonePreset, onKnobChange: (String, Float) -> Un
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
         )
+        return
+    }
+    if (!showDials) {
+        // Liste-visning: label + slank bjælke + præcis værdi (fx "7.5 / 10").
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            preset.ampKnobs.forEach { knob -> AmpKnobBarRow(knob) }
+        }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -750,6 +863,22 @@ private fun formatKnobValue(value: Float): String =
     if (value % 1f == 0f) value.toInt().toString()
     else String.format(Locale.US, "%.1f", value)
 
+/** Startvinkel for amp-drejeknap (Canvas: 0° = kl. 3, positiv = med uret). 135° = kl. ~7. */
+internal const val KNOB_START_ANGLE = 135f
+
+/** Samlet sweep for amp-drejeknap: 270° med uret fra kl. ~7 (0) til kl. ~5 (10). */
+internal const val KNOB_SWEEP_ANGLE = 270f
+
+/**
+ * Vinkel i grader for en drejeknap-værdi 0..10 — i præcis samme Canvas-konvention
+ * som drawArc/start-sweep: 0 → 135° (bund-venstre), 5 → 270° (op), 10 → 405° (bund-højre).
+ * Værdier uden for 0..10 clampes.
+ */
+internal fun knobAngleDegrees(value: Float): Float {
+    val norm = (value / 10f).coerceIn(0f, 1f)
+    return KNOB_START_ANGLE + KNOB_SWEEP_ANGLE * norm
+}
+
 /** Drejeknap på amp-faceplate: Canvas-cirkel med pointer + værdilabel nedenunder. */
 @Composable
 private fun AmpKnobDial(
@@ -760,9 +889,7 @@ private fun AmpKnobDial(
     val scheme = MaterialTheme.colorScheme
     val colors = GuitarTheme.colors
     val safe = value.coerceIn(0f, 10f)
-    val startAngle = 135f
-    val sweep = 270f
-    val angle = startAngle + sweep * (safe / 10f)
+    val norm = (safe / 10f).coerceIn(0f, 1f)
 
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -792,8 +919,8 @@ private fun AmpKnobDial(
                 // Baggrundsbue (skala)
                 drawArc(
                     color = scheme.surfaceContainerHigh,
-                    startAngle = startAngle,
-                    sweepAngle = sweep,
+                    startAngle = KNOB_START_ANGLE,
+                    sweepAngle = KNOB_SWEEP_ANGLE,
                     useCenter = false,
                     topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
                     size = Size(arcRadius * 2, arcRadius * 2),
@@ -802,8 +929,8 @@ private fun AmpKnobDial(
                 // Værdi-bue (accent-gradient som to lag)
                 drawArc(
                     color = colors.aiGradient[0].copy(alpha = 0.55f),
-                    startAngle = startAngle,
-                    sweepAngle = sweep * (safe / 10f),
+                    startAngle = KNOB_START_ANGLE,
+                    sweepAngle = KNOB_SWEEP_ANGLE * norm,
                     useCenter = false,
                     topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
                     size = Size(arcRadius * 2, arcRadius * 2),
@@ -821,15 +948,26 @@ private fun AmpKnobDial(
                     center = center,
                     style = Stroke(width = 1.dp.toPx())
                 )
-                // Markørstrejke pegende i vinkel
-                rotate(degrees = angle, pivot = center) {
-                    drawLine(
-                        color = colors.aiGradient[1],
-                        start = Offset(center.x, center.y - (radius - 12.dp.toPx()) * 0.85f),
-                        end = Offset(center.x, center.y - (radius - 12.dp.toPx()) * 0.35f),
-                        strokeWidth = 3.dp.toPx()
-                    )
-                }
+                // Markørstrejke: direkte cos/sin ved knob-vinklen — præcis samme
+                // konvention som buerne (135° = kl. ~7 ved 0, 270° = op ved 5,
+                // 405° = kl. ~5 ved 10). Tidligere blev en opad-pegende streg
+                // roteret med den absolutte vinkel og pegede derved 270° forkert.
+                val knobRad = Math.toRadians(knobAngleDegrees(safe).toDouble())
+                val pointerCos = kotlin.math.cos(knobRad).toFloat()
+                val pointerSin = kotlin.math.sin(knobRad).toFloat()
+                val knobRadius = radius - 12.dp.toPx()
+                drawLine(
+                    color = colors.aiGradient[1],
+                    start = Offset(
+                        center.x + knobRadius * 0.35f * pointerCos,
+                        center.y + knobRadius * 0.35f * pointerSin
+                    ),
+                    end = Offset(
+                        center.x + knobRadius * 0.85f * pointerCos,
+                        center.y + knobRadius * 0.85f * pointerSin
+                    ),
+                    strokeWidth = 3.dp.toPx()
+                )
             }
         }
         Text(

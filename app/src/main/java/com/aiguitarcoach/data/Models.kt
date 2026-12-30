@@ -1,5 +1,8 @@
 package com.aiguitarcoach.data
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 /** Hvor mange strenge guitaren har (standard 6-strengs). */
 const val GUITAR_STRING_COUNT = 6
 
@@ -128,6 +131,30 @@ fun defaultAmpKnobs(): List<AmpKnobSetting> = listOf(
     AmpKnobSetting("Reverb", 3f),
     AmpKnobSetting("Master", 6f)
 )
+
+/** JSON-encoding af amp-knapper: [{"label":"Gain","value":7.5}] — bruges til DB-lagring. */
+fun encodeAmpKnobsJson(knobs: List<AmpKnobSetting>): String {
+    val arr = JSONArray()
+    for (knob in knobs) {
+        arr.put(JSONObject().put("label", knob.label).put("value", knob.value.toDouble()))
+    }
+    return arr.toString()
+}
+
+/**
+ * Dekodér amp-knapper fra JSON (fx DB-kolonne amp_knobs_json).
+ * Ugyldige entries droppes, værdier clampes til 0..10; ugyldig JSON giver tom liste.
+ */
+fun decodeAmpKnobsJson(json: String): List<AmpKnobSetting> = runCatching {
+    val arr = JSONArray(json)
+    (0 until arr.length()).map { i ->
+        val obj = arr.getJSONObject(i)
+        AmpKnobSetting(
+            label = obj.optString("label").trim(),
+            value = obj.optDouble("value", 5.0).toFloat().coerceIn(0f, 10f)
+        )
+    }.filter { it.label.isNotBlank() }
+}.getOrDefault(emptyList())
 
 /** Én pedal i brugerens kæde. knobs = pedalens drejeknapper (navne). */
 data class PedalItem(

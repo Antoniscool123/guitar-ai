@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AmpTab { GEAR, AI, SAVED }
@@ -28,7 +30,13 @@ data class AmpToneUiState(
     val currentPreset: TonePreset? = null,
     val offlineUsed: Boolean = false,
     val warning: String? = null,
-    val pendingDeletePreset: TonePreset? = null
+    val pendingDeletePreset: TonePreset? = null,
+    /** Sandt efter en gear-redigering, indtil ændringerne er persistéret. */
+    val gearDirty: Boolean = false,
+    /** Kort bekræftelse efter lagring af udstyr, fx "Udstyr gemt". */
+    val gearSavedMessage: String? = null,
+    /** Vis amp-indstillinger som cirkulære drejeknapper (ellers som liste med bjælker). */
+    val showKnobDials: Boolean = true
 )
 
 class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
@@ -39,11 +47,22 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
     @Volatile
     private var language: CoachLanguage = CoachLanguage.DANSK
 
+    private var gearAutosaveJob: Job? = null
+
     init {
         viewModelScope.launch { container.ampToneRepository.load() }
         viewModelScope.launch {
-            container.ampToneRepository.gearFlow.collect { gear ->
-                _state.update { it.copy(gear = gear) }
+            container.ampToneRepository.gearFlow.collect { flowGear ->
+                _state.update { state ->
+                    if (state.gearDirty) {
+                        // Brugeren er midt i en redigering: bevar lokal tekst/knapper og
+                        // tag kun pedalerne fra flowet (ellers mistes guitar/pickupper/amp
+                        // ved fx pedal-tilføjelse — det var bug 1's rodårsag).
+                        state.copy(gear = state.gear.copy(pedals = flowGear.pedals))
+                    } else {
+                        state.copy(gear = flowGear)
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -54,6 +73,7 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.settingsRepository.settingsFlow.collect { settings ->
                 language = settings.coachLanguage
+                _state.update { it.copy(showKnobDials = settings.showAmpKnobsAsDials) }
             }
         }
     }
@@ -72,9 +92,32 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
 
     // ---------- Gear ----------
 
-    /** Lokal gear-redigering (gemmes med [saveGear]). */
+    /** Lokal gear-redigering. Autosaver debounced efter 600 ms uden tastetryk. */
     fun updateGear(transform: (GearProfile) -> GearProfile) {
-        _state.update { it.copy(gear = transform(it.gear)) }
+        _state.update {
+            it.copy(gear = transform(it.gear), gearDirty = true, gearSavedMessage = null)
+        }
+        scheduleGearAutosave()
+    }
+
+    private fun scheduleGearAutosave() {
+        gearAutosaveJob?.cancel()
+        gearAutosaveJob = viewModelScope.launch {
+            delay(600)
+            persistGear()
+        }
+    }
+
+    /** Persistér hele gear-profilen (guitar, pickupper, forstærker, kanaler, knapper). */
+    private suspend fun persistGear() {
+        val gearToSave = _state.value.gear
+        container.ampToneRepository.saveGear(gearToSave)
+        _state.update { state ->
+            state.copy(
+                gearDirty = state.gear != gearToSave,
+                gearSavedMessage = "Udstyr gemt"
+            )
+        }
     }
 
     fun updateKnob(label: String, value: Float) {
@@ -87,9 +130,18 @@ class AmpToneViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+/** "Gem udstyr"-knappen: lag straks og annullér evt. ventende autosave. */
     fun saveGear() {
-        val gear = _state.value.gear
-        viewModelScope.launch { container.ampToneRepository.saveGear(gear) }
+        gearAutosaveJob?.cancel()
+        viewModelScope.launch { persistGear() }
+    }
+
+    /** Toggle for drejeknap-visning — persistéres i AppSettings, så appen husker valget. */
+    fun setShowKnobDials(enabled: Boolean) {
+        _state.update { it.copy(showKnobDials = enabled) }
+        viewModelScope.launch {
+            container.settingsRepository.update { it.copy(showAmpKnobsAsDials = enabled) }
+        }
     }
 
     fun addPedal(name: String, type: String, knobsText: String) {

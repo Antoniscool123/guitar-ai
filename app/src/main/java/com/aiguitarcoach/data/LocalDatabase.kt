@@ -379,24 +379,11 @@ class LocalDatabase(context: Context) :
 
     // ---------- JSON-kodning for Amp & Tone ----------
 
-    private fun encodeKnobs(knobs: List<AmpKnobSetting>): String {
-        val arr = JSONArray()
-        for (knob in knobs) {
-            arr.put(JSONObject().put("label", knob.label).put("value", knob.value.toDouble()))
-        }
-        return arr.toString()
-    }
+    private fun encodeKnobs(knobs: List<AmpKnobSetting>): String =
+        encodeAmpKnobsJson(knobs)
 
-    private fun decodeKnobs(json: String): List<AmpKnobSetting> = runCatching {
-        val arr = JSONArray(json)
-        (0 until arr.length()).map { i ->
-            val obj = arr.getJSONObject(i)
-            AmpKnobSetting(
-                label = obj.optString("label").trim(),
-                value = obj.optDouble("value", 5.0).toFloat().coerceIn(0f, 10f)
-            )
-        }.filter { it.label.isNotBlank() }
-    }.getOrDefault(emptyList())
+    private fun decodeKnobs(json: String): List<AmpKnobSetting> =
+        decodeAmpKnobsJson(json)
 
     private fun encodeStringList(items: List<String>): String = JSONArray(items).toString()
 

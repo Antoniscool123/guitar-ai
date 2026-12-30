@@ -27,7 +27,8 @@ data class AppSettings(
     val maxTokens: Int = 1024,
     val metronomeBpm: Int = 96,
     val tunerPreset: Tuning = Tuning.STANDARD,
-    val referencePitchHz: Int = 440
+    val referencePitchHz: Int = 440,
+    val showAmpKnobsAsDials: Boolean = true
 )
 
 class SettingsRepository(context: Context) {
@@ -52,7 +53,8 @@ class SettingsRepository(context: Context) {
             tunerPreset = runCatching {
                 Tuning.valueOf(prefs[K.tunerPreset] ?: Tuning.STANDARD.name)
             }.getOrDefault(Tuning.STANDARD),
-            referencePitchHz = prefs[K.referencePitch] ?: 440
+            referencePitchHz = prefs[K.referencePitch] ?: 440,
+            showAmpKnobsAsDials = prefs[K.showAmpKnobDials] ?: true
         )
     }
 
@@ -74,6 +76,7 @@ class SettingsRepository(context: Context) {
             prefs[K.metronomeBpm] = next.metronomeBpm
             prefs[K.tunerPreset] = next.tunerPreset.name
             prefs[K.referencePitch] = next.referencePitchHz
+            prefs[K.showAmpKnobDials] = next.showAmpKnobsAsDials
         }
     }
 
@@ -89,7 +92,8 @@ class SettingsRepository(context: Context) {
         maxTokens = this[K.maxTokens] ?: 1024,
         metronomeBpm = this[K.metronomeBpm] ?: 96,
         tunerPreset = runCatching { Tuning.valueOf(this[K.tunerPreset] ?: Tuning.STANDARD.name) }.getOrDefault(Tuning.STANDARD),
-        referencePitchHz = this[K.referencePitch] ?: 440
+        referencePitchHz = this[K.referencePitch] ?: 440,
+        showAmpKnobsAsDials = this[K.showAmpKnobDials] ?: true
     )
 
     private object K {
@@ -105,5 +109,6 @@ class SettingsRepository(context: Context) {
         val metronomeBpm = intPreferencesKey("metronome_bpm")
         val tunerPreset = stringPreferencesKey("tuner_preset")
         val referencePitch = intPreferencesKey("reference_pitch")
+        val showAmpKnobDials = booleanPreferencesKey("show_amp_knob_dials")
     }
 }
